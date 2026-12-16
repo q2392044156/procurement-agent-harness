@@ -24,6 +24,11 @@ Harness 本身不提供独立管理端，而是作为平台“智能采购助手
 
 ## 项目架构
 
+[运行流程、升级和验证](docs/ARCHITECTURE.md) · [离线消融结果](evals/business/CONTROL_ABLATION.md)
+
+部署时同步更新平台前后端、Harness 和 MCP。进度和工具事件保持流式，正文在最终检查后一次发出。旧版无归属信息的下载链接不再可用，需重新生成文件。
+
+
 ```mermaid
 flowchart LR
   U["浏览器 / 采购助手"] --> FE["平台前端 Vue"]
@@ -106,16 +111,16 @@ requisition_create / requisition_submit / requisition_cancel / requisition_conve
 ```
 
 - 执行前中断，等待 `approve` / `reject`；
-- 批准后只执行一次，拒绝不落库；
+- 审批绑定当前检查点，每项操作分别批准或拒绝，拒绝的操作不执行。
 - 平台对建单等接口按“操作 + 用户 + 请求内容”做限时幂等，评审禁止自动重放业务写入；
-- 中断状态持久化在 MongoDB，进程重启后可以通过同一 `thread_id` 恢复。
+- 中断状态持久化在 MongoDB，进程重启后可在同一会话重新读取待确认操作，使用 `interrupt_id` 恢复。
 
 ### 知识库问答（RAG）
 
 - 20 份采购制度 + 12 份工业物资规范；
 - bge-m3 + Qdrant dense/BM25 混合检索 + 精排；
 - 检索前按用户可见文档过滤，回答带《文档标题》第 N 页引用；
-- 无可靠依据时明确拒答，不用模型常识补答；
+- 本轮知识库检索为空时拒答，出现未命中页码的引用时拦截正文。
 - 100 问评测：Top5 **100%**、无关问题拒答 **100%**、Top1 **90%**。
 
 ### 记忆与技能
@@ -151,20 +156,23 @@ python -m scripts.dev.observability_report --api http://localhost:8000
 procurement-agent-harness/
 ├── src/
 │   ├── core/                      # 零业务依赖的内核：paths / settings / llm / env / logging / contracts
-│   │   ├── settings.py            #   Mongo、MCP、沙箱、Store 命名空间、调用上限、HITL 写工具表
+│   │   ├── settings.py            #   Mongo、MCP、沙箱、Store 命名空间、调用上限
 │   │   ├── llm.py                 #   DeepSeek 客户端（关闭 json_schema 能力位，避免 400）
 │   │   ├── contracts.py           #   对外契约：ChatRequest / SSEEvent / DisplayMessage …
 │   │   └── env.py  logging.py  paths.py
 │   ├── server/                    # 传输层：FastAPI 入口、SSE 路由、会话管理
 │   │   ├── main.py                #   应用入口（python -m src.server.main）
-│   │   ├── settings.py            #   Mongo / 内部令牌等传输层配置
-│   │   ├── sessions.py            #   每用户 Agent 实例与运行锁
-│   │   └── routes/                #   chat（含 HITL resume）/ history / observability
-│   ├── agent/                     # 运行时层：组装 + 编排
-│   │   ├── factory.py             #   LLM / 后端 / 工具 / 子 Agent / 中间件组装
-│   │   ├── bootstrap.py           #   沙箱冷启动填充（项目 + 基础技能）
+│   │   └── routes/                #   chat / history / observability
+│   ├── runtime/                   # 单轮执行、会话锁、检查点恢复、进度事件与最终输出
+│   ├── harness/                   # 执行控制
+│   │   ├── control.py             #   中间件顺序、人工确认和调用预算
+│   │   ├── policies/              #   工具分类、审批决定校验
+│   │   └── review/                #   阶段、评审、执行信号和 rubrics.yaml
+│   ├── agent/                     # 模型与业务能力
+│   │   ├── factory.py             #   构建 Deep Agent 图
+│   │   ├── builders/              #   工作区、工具、委派、记忆和技能
+│   │   ├── bootstrap.py           #   只向容器发送技能和操作手册
 │   │   ├── runtime.py             #   请求级上下文（ContextVar）
-│   │   ├── review/                #   阶段状态机、评审策略、路由、执行信号 + rubrics.yaml
 │   │   ├── skills/                #   技能目录、同步/恢复、安装器、只读工具
 │   │   ├── memory/                #   HOT / WARM / COLD 记忆 + 记忆类中间件
 │   │   ├── middlewares/           #   用量统计、工具追踪、工具摘要
@@ -173,7 +181,7 @@ procurement-agent-harness/
 │   │   └── tools/                 #   MCP 加载、图表、文档、HITL、联网、沙箱文件
 │   ├── sandbox/                   # 容器生命周期：manager / holder / proxy / setup / 健康与熔断
 │   ├── observability/             # 单轮 trace 与工具指标
-│   ├── infrastructure/            # 跨层适配器：MongoDBStore
+│   ├── infrastructure/            # MongoDBStore、会话记录与下载产物
 │   ├── mcp_server/                # MCP 协议适配：server_main + tools（52 个采购工具）
 │   └── kb/                        # RAG：解析、切分、bge-m3、Qdrant、混合检索、引用校验
 ├── skills/                        # 技能内容（main/ 通用 + procurement/ 采购），拷进沙箱消费

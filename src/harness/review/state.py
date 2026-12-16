@@ -1,7 +1,7 @@
 """
 Harness 结构化状态模型（Planning → Executing → Review → Result）。
 
-为什么放在 agent/review 而不是 core/contracts：
+评审状态由 harness/review 维护。
 这些类型是「评审流水线内部的状态形状」，只有 review 包消费（phase / gate），
 不属于对外契约；对外契约（ChatRequest、ProcurementContext、DisplayMessage 等）
 留在 core/contracts.py，供 server 与工具层共用。

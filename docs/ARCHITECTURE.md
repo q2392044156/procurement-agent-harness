@@ -1,56 +1,77 @@
-# Harness 目录架构
+# 采购助手运行架构
 
-## 分层
-
-```text
-src/
-├─ core/              # 被两层以上同时依赖的内核：路径、配置、环境、日志、契约
-├─ server/            # 传输层：FastAPI、SSE、历史会话、每用户会话与锁
-│  └─ routes/         # chat（含 HITL resume）/ history / observability
-├─ agent/             # 运行时层：组装（factory）与冷启动（bootstrap）
-│  ├─ review/         # 阶段状态机、评审策略、路由、执行信号闸门 + rubrics.yaml
-│  ├─ skills/         # 技能目录、同步/恢复、安装器、只读工具
-│  ├─ memory/         # 三层记忆领域模型 + 记忆类中间件
-│  ├─ middlewares/    # 横切：模型用量、工具追踪、工具摘要
-│  ├─ prompts/        # 系统提示词与 AGENTS.md（不参与记忆存储）
-│  ├─ subagents/      # 子 Agent YAML 配置
-│  ├─ tools/          # Agent 侧工具：MCP 加载、图表、文档、HITL、联网
-│  ├─ factory.py      # create_main_agent / precompute_agent_context
-│  ├─ bootstrap.py    # 沙箱冷启动填充
-│  └─ runtime.py      # 请求级上下文
-├─ sandbox/           # 沙箱子系统：manager / holder / proxy / setup + 健康与熔断中间件
-├─ observability/     # 单轮 trace（procuremind.turn.v1）与工具/模型指标
-├─ infrastructure/    # 跨层基础设施适配：MongoDBStore
-├─ mcp_server/        # MCP 协议适配：工具注册、HTTP 客户端、服务入口
-│  └─ tools/          # 平台工具面（供应商/物资/申请/订单/库存/知识库）
-├─ kb/                # RAG 领域：解析、切分、向量、BM25、召回、精排、引用
-└─ __init__.py
-```
-
-顶层还有 `skills/`（技能内容数据，与 `src/agent/skills/` 代码分开）、`tests/`、`scripts/`、`evals/`。
-
-## 依赖方向
+## 运行流程
 
 ```text
-server ──► agent ──► mcp_server.tools ──► 平台 /api/**
-   │          │
-   │          ├──► sandbox（容器生命周期与文件后端）
-   │          └──► infrastructure (MongoDBStore)
-   └──► agent.factory / server.sessions 只做编排
+浏览器 → Spring Boot → server/routes/chat.py → runtime/runner.py
+                            │                    ├─ runtime/sessions.py → agent/factory.py
+                            │                    │                          ├─ agent/builders/
+                            │                    │                          └─ harness/control.py
+                            │                    ├─ runtime/events.py → SSE 进度
+                            │                    ├─ runtime/interrupts.py → harness/policies/approval.py
+                            │                    └─ runtime/output.py → kb/grounding.py
+                            └─ infrastructure/conversations.py → MongoDB
 
-core ◄── 所有层（只被依赖，不依赖任何业务层）
-kb  ◄── mcp_server.tools.kb_tools（不入 Agent，只经 MCP 工具）
-observability ◄── server.routes / mcp_server / sandbox
+业务工具 → MCP → Spring Boot → 业务 Service、Flowable 和 MySQL
+知识库工具 → 平台可见文档 → Qdrant → 精排
 ```
 
-规则：
+| 模块 | 职责 |
+|---|---|
+| `server/` | 校验传入身份、转换 HTTP 请求和 SSE 事件、管理服务生命周期 |
+| `runtime/` | 持有用户锁和沙箱租约，运行图、读取检查点、处理进度与最终答案 |
+| `harness/` | 定义工具权限、人工确认、模型与工具调用限制、评审与返工规则 |
+| `agent/` | 组装模型、工具、专业子 Agent、渐进式技能、用户记忆和沙箱能力 |
+| `infrastructure/` | MongoDB Store、会话索引、展示消息、审计记录和产物 |
+| `core/` | 环境、路径、模型客户端、请求契约和日志 |
+| `mcp_server/` | 将当前用户的工具调用转为平台内部 HTTP 请求 |
+| `kb/` | 文档解析、切分、向量化、混合召回、精排和引用校验 |
+| `sandbox/`、`observability/` | 管理容器及重建，记录执行轨迹、耗时和用量 |
 
-- `server` 只做协议与编排，不实现业务规则；
-- `agent` 不直连数据库，所有业务读写经 MCP 工具；
-- `mcp_server` 只做协议适配与参数校验，业务真相在平台；
-- `kb` 是可独立测试的检索领域，不依赖 FastAPI/Agent；
-- `infrastructure` 只放跨层适配器，不放业务逻辑；
-- `core` 只能被依赖，不得 import 任何业务层（`agent` / `server` / `sandbox` / `kb`）。
+平台仍负责业务权限、审批、事务和幂等。Agent 的人工确认只授权一次工具请求。评审需要修改时，写操作和可能包含写操作的委派任务不会自动重放。业务状态歧义需回查平台。只有平台提供幂等保护的接口才能依赖相应时间窗内的重试去重。
+
+## 开发约束
+
+- 新 MCP 工具需在 `src/harness/policies/tools.py` 声明为读或写。运行时忽略未分类的远端工具。测试反查注册函数及 HTTP 方法，检查写工具与确认清单是否一致。
+- `src/harness/control.py` 统一组装控制中间件。框架按逆序执行 `after_agent`，执行信号检查先于评分，阶段更新最后进行。每个子图有独立调用上限。
+- 简单任务由主图直接执行。分析子图只读业务数据，订单子图仅允许订单类写工具。显式配置框架通用子图，不继承采购工具。
+- 执行控制层不导入 Agent、运行时或传输层。FastAPI 只在 server 中使用。详见 `tests/test_architecture.py`。
+
+## 迁移与请求契约
+
+1. 同步部署平台前后端、Agent 和 MCP，配置相同的 `AGENT_INTERNAL_TOKEN`。升级前检查 MongoDB 的 `conversations.thread_id` 是否存在重复值。首次认领会话时会创建唯一索引，旧数据冲突需先人工核对。
+2. 平台从登录态注入 `X-User-Id` 和 `user_id`。对话、恢复请求要求两者一致。MCP 和下载接口均需有效内部令牌与用户身份。
+3. SSE 的 `interrupt` 带当前 `interrupt_id`。写操作按 `actions` 的顺序一一对应传回决定。客户端向平台提交下列请求体，平台补充当前用户身份。
+
+```json
+{"resume":{"interrupt_id":"<当前中断标识>","decisions":[{"type":"approve"},{"type":"reject"}]}}
+```
+
+补充信息时传 `interrupt_id` 和 `supplement`。连接中断或标识过期后，重新读取平台 `GET /api/v1/ai/history/{threadId}` 的 `interrupt`。不要自动重试写请求。多个独立分支按中断依次恢复。
+
+进度、工具与评审事件实时推送。最终根图正文通过 `token` 一次发出。未通过评审时提示核对执行记录。知识库空召回时只输出拒答，引用范围检查不能证明每条结论的语义正确。
+
+## 运行边界
+
+- 当前按单进程部署。同一用户共享沙箱，构图、展示历史读写和运行以用户锁串行保护。多实例部署前需增加跨进程互斥或一致路由。
+- `AGENT_MAX_SESSIONS` 默认 64，`AGENT_SESSION_IDLE_SECONDS` 默认 1800。运行中的会话不会被淘汰。下一次使用时，正常实例满 300 秒刷新，工具缺失或沙箱不可用时满 30 秒重建。
+- 沙箱不可用时保留问答与可用的在线业务工具，禁用本机命令执行和文件回退。启动时仅上传基础技能和操作手册。
+- 产物使用随机标识，按用户目录保存，下载时核对会话归属。`ARTIFACT_TTL_SECONDS` 默认 86400，最小 60。旧版无归属文件需重新生成。会话删除会保留不可复用的线程标识，并阻止下载。历史检查点和长期记忆未随展示消息物理清除。
+
+## 验证
+
+```powershell
+python -m pytest -q -m "not live" --strict-markers
+python -m scripts.dev.check_imports
+python -m evals.business.control_ablation
+```
+
+如本机正在运行 Docker 且已有 `mongo:8` 镜像，可在 PowerShell 会话中执行以下容器测试。它使用独立临时库和模拟写工具，不访问正式采购记录。
+
+```powershell
+$env:RUN_MONGO_TEST = '1'
+python -m pytest -q tests/integration/test_checkpoint_mongo.py
+```
 
 ## 运行产物
 
@@ -69,10 +90,3 @@ observability ◄── server.routes / mcp_server / sandbox
 | `scripts/dev/reset_demo.ps1` 等 | 运维/构建 |
 | `evals/` | 评测语料与结果快照 |
 | `qa/` | 一次性验收脚本与报告（仓库外或按需保留） |
-
-## 已知例外
-
-- 目前**没有**反向依赖：LLM 工厂在 `core/llm.py`，`kb/reranker.py` 直接用
-  `from src.core.llm import get_llm`，不再依赖 Agent 层。
-- `core` 内部：`settings.py`（库/端口/沙箱/中断策略）与 `llm.py`（模型工厂）互不依赖，
-  只共用 `core/env.py`；评审流水线的状态形状在 `agent/review/state.py`，不在 `core/contracts.py`。

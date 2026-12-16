@@ -39,8 +39,7 @@ class SkillsSyncMiddleware(AgentMiddleware):
     - 检测并清理沙箱中已被本地删除的文件
     - 以 skill 文件夹为单位校验完整性
 
-    开发模式（LocalShellBackend）：
-    - 本地执行无需同步，仅校验技能文件完整性
+    无沙箱时仅校验技能文件完整性。
     """
 
     def __init__(self, skills_dir: str | Path | None = None, sandbox_backend=None):
