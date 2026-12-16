@@ -35,13 +35,14 @@ def build_tools(user_id, store, managed):
 def build_delegates(tools, catalog, readers):
     configs = load_subagent_configs()
     specs = resolve_subagent_tools(configs, tools)
-    # Deep Agents otherwise adds an implicit delegate inheriting every parent tool.
+    # 委派的写权限只留给采购下单子 Agent，且仅限订单操作。
     for spec in specs:
         for tool in spec["tools"]:
             if tool.name in WRITE_TOOLS and not (
                 spec["name"] == "procurement-order" and tool.name.startswith("order_")
             ):
                 raise ValueError(f"Unexpected delegated write: {tool.name}")
+    # 显式声明通用子 Agent，避免框架自动创建的默认子 Agent 继承主 Agent 的全部工具。
     specs.append({
         "name": "general-purpose",
         "description": "只用于整理已提供的长材料，不能查询、变更采购业务。",

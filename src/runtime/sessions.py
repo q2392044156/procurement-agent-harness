@@ -79,7 +79,8 @@ class AgentLoader:
         await self._ensure_resources()
 
     def user_lock(self, user_id):
-        # Single event loop. Waiting callers keep a strong reference to this lock.
+        # 同一用户的多个会话共用 Agent 和沙箱，需按用户串行。等待者持有锁的强引用，
+        # 无人持有或等待时，弱引用字典允许回收这把锁。
         return self._locks.setdefault(user_id, asyncio.Lock())
 
     def discard(self, user_id):
@@ -108,7 +109,7 @@ class AgentLoader:
                 try:
                     agent = await asyncio.shield(build)
                 except asyncio.CancelledError:
-                    # The worker can still register a sandbox. Keep the user lock until it stops.
+                    # 取消协程不会停止构建线程。等它完成沙箱注册后再清理，期间保持用户锁。
                     try:
                         await build
                     finally:
@@ -119,6 +120,7 @@ class AgentLoader:
                     raise
                 now = time.monotonic()
                 ready = tools_available(user_id) and get_sandbox(user_id) is not None
+                # 工具或沙箱未就绪时缩短刷新间隔，让后续请求尽早重新尝试构建完整的 Agent。
                 existing = AgentSession(user_id, username, agent, now, now + (300 if ready else 30))
                 self._sessions[user_id] = existing
             self.evict_idle()

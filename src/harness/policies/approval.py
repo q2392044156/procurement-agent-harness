@@ -10,6 +10,7 @@ def decision_for(pending, payload):
             raise ValueError("缺少补充信息")
         response = {"supplement": text}
     else:
+        # 决策与待确认操作按位置一一对应。整项比对也会拒绝夹带新工具参数的请求。
         decisions = payload.get("decisions")
         if (not isinstance(decisions, list) or len(decisions) != len(pending["actions"])
                 or any(d not in ({"type": "approve"}, {"type": "reject"}) for d in decisions)):

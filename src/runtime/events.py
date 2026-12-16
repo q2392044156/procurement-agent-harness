@@ -90,6 +90,7 @@ class EventProcessor:
         if "review_router" in (metadata.get("tags") or []):
             return
         for part in getattr(token, "tool_call_chunks", None) or []:
+            # 不同子图的工具调用序号可能相同，拼接参数片段时必须同时区分图路径。
             index = (tuple(namespace), part.get("index"))
             name = part.get("name")
             if name:

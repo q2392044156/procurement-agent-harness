@@ -56,6 +56,7 @@ def visible_documents(user_id: str) -> list[dict]:
 
 
 def search(query: str, user_id: str, top_k: int = DEFAULT_TOP_K) -> dict:
+    # 先由采购平台确定可见文档范围，再限制召回候选，避免无权查看的片段进入精排。
     documents = visible_documents(user_id)
     if not documents:
         return {
@@ -93,6 +94,7 @@ def search(query: str, user_id: str, top_k: int = DEFAULT_TOP_K) -> dict:
             }
         )
 
+    # 同义词扩展用于扩大召回范围，精排仍按用户原始问题判断相关性。
     scores = rerank(query, [item["payload"].get("text", "") for item in candidates])
     if scores is not None:
         for item, score in zip(candidates, scores):

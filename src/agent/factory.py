@@ -34,6 +34,7 @@ async def precompute_agent_context(
     preferences = {}
     warm_memory = ""
 
+    # 先读取旧命名空间中的偏好。迁移后仅在未读到偏好时，才从记忆模块补取。
     if store is not None:
         try:
             namespace = ("user-preferences", user_id)
@@ -88,6 +89,7 @@ def create_main_agent(
     Returns:
         CompiledStateGraph - 可执行的 Agent 图
     """
+    # 后续工作区、记忆和技能都按这个用户 ID 隔离。
     if user_context is None:
         user_context = ProcurementContext()
 
@@ -98,6 +100,7 @@ def create_main_agent(
     grader_llm = get_llm(thinking=False)
 
     workspace = build_workspace(user_context.user_id)
+    # 仅在有 Store 时把记忆和持久化技能分流到独立命名空间，其余路径交给工作区。
     backend_routes = {}
     if store is not None:
         backend_routes["/memories/"] = StoreBackend(
@@ -111,12 +114,14 @@ def create_main_agent(
         routes=backend_routes,
     )
 
+    # 先按工作区能力加载 MCP 和本地工具，再从可用工具中选择子 Agent 能调用的子集。
     all_tools, catalog, readers = build_tools(user_context.user_id, store, workspace.managed)
     subagents, delegation_prompt = build_delegates(all_tools, catalog, readers)
     system_prompt = build_prompt(user_context, delegation_prompt)
     health, sync, restore = workspace.lifecycle(user_context.user_id, store)
     capabilities = build_capabilities(user_context.user_id, store, catalog, sync, restore)
 
+    # 人工确认已由 Harness 中间件接管，下面的 interrupt_on 保持关闭，避免重复询问。
     middlewares = build_controls(health, capabilities, grader_llm)
 
     agent = create_deep_agent(
@@ -138,4 +143,5 @@ def create_main_agent(
         f"Main agent created: {len(all_tools)} tools, "
         f"{len(subagents)} subagents, {len(middlewares)} middlewares"
     )
+
     return agent

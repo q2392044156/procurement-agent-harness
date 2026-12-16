@@ -24,6 +24,7 @@ def final_answer(state):
     if review.get("verdict") not in (None, "satisfied"):
         return "本轮答复未通过评审。已执行的业务操作可能已生效，请先核对业务记录。"
     messages = state.get("messages", [])
+    # 答复和可引用的页码都从本轮提取，避免用旧检索结果给新答复作证。
     start = state.get("_review_start", 0)
     turn = messages[start:]
     answer = next((visible_text_content(m) for m in reversed(turn)

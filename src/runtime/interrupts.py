@@ -9,10 +9,11 @@ from src.harness.policies.approval import decision_for
 def pending_request(snapshot):
     if not snapshot or not snapshot.interrupts:
         return None
-    # Parallel branches are resolved one at a time by LangGraph interrupt id.
+    # 并行分支可能同时挂起。每次只展示一个，恢复时再用它的原始 ID 定位分支。
     item = snapshot.interrupts[0]
     value = item.value
     checkpoint = snapshot.config["configurable"]["checkpoint_id"]
+    # 把检查点和操作参数一起纳入前端确认标识，避免旧页面误批同一会话里的新操作。
     ref = json.dumps([checkpoint, item.id, value], sort_keys=True, ensure_ascii=False)
     key = sha256(ref.encode()).hexdigest()
     if value.get("type") == "order_info_request":

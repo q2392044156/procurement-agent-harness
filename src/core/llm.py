@@ -47,6 +47,7 @@ def get_llm(*, thinking: bool | None = None, timeout: float | None = None,
     非思考模式，避免 DeepSeek 拒绝 ``tool_choice`` 参数。
     ``thinking=None`` 时读取 ``LLM_THINKING``（默认关闭）。
     """
+    # 只有未指定时才读取全局开关（默认关闭），评审器显式传入的 False 必须保留。
     if thinking is None:
         thinking = LLM_THINKING
 

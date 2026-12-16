@@ -8,6 +8,7 @@ from src.harness.review.policy import ReviewRoute, compose_rubric, reset_grading
 
 
 def execution_signals(state):
+    # 检查点包含历史轮次。只看本轮的调用意图，即使写操作超时、没有返回结果，也可能已经生效。
     messages = state.get("messages", [])[state.get("_review_start", 0):]
     signals = set()
     writes = False
@@ -20,8 +21,7 @@ def execution_signals(state):
                 writes = True
                 signals.add("write_or_execution_attempt")
             if name == "task":
-                # Child tool traces may not be present in the parent's state.
-                # Conservatively suppress automatic replay for delegated work.
+                # 父图可能看不到子 Agent 的写入记录，委派过的任务也按不可重放处理。
                 writes = True
                 signals.add("delegated_task")
         if getattr(m, "type", "") == "tool":
@@ -67,6 +67,7 @@ class SafeRubricMiddleware(RubricMiddleware):
     """A separate single-pass reviewer prevents write retries without shared mutation."""
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        # 单独建一个只评审一次的实例，避免临时调整共享迭代上限影响后续只读请求。
         self._write_reviewer = RubricMiddleware(**{**kwargs, "max_iterations": 1})
 
     @hook_config(can_jump_to=["model"])

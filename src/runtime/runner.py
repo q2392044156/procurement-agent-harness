@@ -23,6 +23,7 @@ class AgentRunner:
         status = "cancelled"
         try:
             async with self.loader.session(user_id, username) as session:
+                # 流式响应可能在任意一次 yield 后被取消，退出时仍需还原上下文并释放沙箱租约。
                 with ExitStack() as cleanup:
                     if sandbox_manager.acquire_lease(user_id):
                         cleanup.callback(sandbox_manager.release_lease, user_id)
@@ -50,6 +51,7 @@ class AgentRunner:
         if await repo.get_conversation_user_id(thread_id) != user_id:
             raise TurnRejected("会话已失效")
         config = self.loader.create_config(thread_id, user_id)
+        # 检查点决定图从哪里继续，展示历史只用于聊天界面。恢复操作不会再追加一条用户消息。
         snapshot = await graph.aget_state(config)
         history = await repo.get_display_messages(thread_id)
         if resume_data is not None:
@@ -69,6 +71,7 @@ class AgentRunner:
                                          stream_mode=["messages", "values", "custom"], subgraphs=True):
             for progress in events.process(*event):
                 yield progress
+        # 流中可能出现子任务输出和评审前的草稿。等图停下后，从最新检查点取待确认项或最终答复。
         snapshot = await graph.aget_state(config)
         pending = pending_request(snapshot)
         answer = "" if pending else final_answer(snapshot.values)
