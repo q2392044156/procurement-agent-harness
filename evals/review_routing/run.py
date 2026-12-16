@@ -17,9 +17,9 @@ from langchain_core.messages import HumanMessage, AIMessage
 
 from src.core.env import get_env
 from src.core.llm import get_llm, LLM_MODEL
-from src.agent.review.phase import load_harness_config
-from src.agent.review.router import JevRouter
-from src.agent.review.policy import ReviewPolicy, ReviewRoute
+from src.harness.review.phase import load_harness_config
+from src.harness.review.router import JevRouter
+from src.harness.review.policy import ReviewPolicy, ReviewRoute
 
 HERE = Path(__file__).parent
 

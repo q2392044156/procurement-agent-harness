@@ -25,7 +25,7 @@ import yaml
 
 from langchain.agents.middleware import AgentMiddleware, Runtime
 
-from src.agent.review.state import (
+from src.harness.review.state import (
     HarnessPhaseState,
     Phase,
     Plan,
@@ -247,7 +247,7 @@ class HarnessPhaseMiddleware(AgentMiddleware):
 
     def __init__(self, config_path: Path | None = None, router_model=None):
         self._config = load_harness_config(config_path)
-        from src.agent.review.policy import ReviewPolicy
+        from src.harness.review.policy import ReviewPolicy
         self._review_policy = ReviewPolicy(self._config, router_model)
         self.tools = []
 

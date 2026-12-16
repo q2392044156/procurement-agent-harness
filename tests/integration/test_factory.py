@@ -10,7 +10,7 @@ def assemble(monkeypatch, tools):
     monkeypatch.setattr(factory, "build_workspace", lambda _: Workspace(StateBackend()))
     monkeypatch.setattr("src.agent.tools.mcp_loader.load_mcp_tools_sync", lambda _: tools)
     monkeypatch.setattr(factory, "get_llm", lambda **_: ToolModel(responses=[AIMessage(content="ok")]))
-    monkeypatch.setattr("src.agent.review.router.build_review_router", lambda _: None)
+    monkeypatch.setattr("src.harness.review.router.build_review_router", lambda _: None)
     monkeypatch.setattr(factory, "create_deep_agent", lambda **options: options)
     return factory.create_main_agent(checkpointer=InMemorySaver())
 

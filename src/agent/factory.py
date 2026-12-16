@@ -7,22 +7,13 @@ from typing import Optional
 
 from deepagents import create_deep_agent
 from deepagents.backends import CompositeBackend, StoreBackend
-from langchain.agents.middleware import (
-    ModelCallLimitMiddleware,
-    ToolCallLimitMiddleware,
-    HumanInTheLoopMiddleware,
-)
+from src.harness.control import build_controls
 
 from src.agent.builders.sandbox import build_workspace
 from src.agent.builders.tools import build_tools, build_delegates
 from src.agent.builders.capabilities import build_capabilities, build_prompt
 from src.core.llm import get_llm
-from src.core.settings import (
-    INTERRUPT_ON_TOOLS,
-    skills_store_namespace,
-    MAX_MODEL_CALLS,
-    MAX_TOOL_CALLS,
-)
+from src.core.settings import skills_store_namespace
 from src.core.contracts import ProcurementContext
 from src.core.logging import agent_logger
 from src.agent.memory.config import DEFAULT_MEMORY_CONFIG
@@ -126,29 +117,7 @@ def create_main_agent(
     health, sync, restore = workspace.lifecycle(user_context.user_id, store)
     capabilities = build_capabilities(user_context.user_id, store, catalog, sync, restore)
 
-    # Harness 阶段状态机 + 评审器（真 Harness 架构核心）
-    from src.agent.review.phase import HarnessPhaseMiddleware, load_harness_config
-    from src.agent.review.gate import ReviewExecutionGate, SafeRubricMiddleware
-
-    # 读取 Harness DSL 配置中的评审迭代上限
-    _harness_config = load_harness_config()
-    _review_cfg = _harness_config.get("review", {}) if isinstance(_harness_config, dict) else {}
-    _review_max_iterations = _review_cfg.get("max_iterations", 3)
-    from src.agent.review.router import build_review_router
-    router_llm = build_review_router(_review_cfg)
-
-    middlewares = [
-        health,
-        HarnessPhaseMiddleware(router_model=router_llm),
-        *capabilities,
-        SafeRubricMiddleware(model=grader_llm, max_iterations=_review_max_iterations),
-        ReviewExecutionGate(_harness_config),  # after_agent 逆序：先升级，再审查
-        # 写操作人工确认：显式挂载，避免 create_deep_agent 内部装配差异导致静默失效
-        HumanInTheLoopMiddleware(interrupt_on=INTERRUPT_ON_TOOLS),
-        # --- 框架内置中间件（调用限制）---
-        ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS),          # 模型调用上限
-        ToolCallLimitMiddleware(run_limit=MAX_TOOL_CALLS),            # 工具调用上限
-    ]
+    middlewares = build_controls(health, capabilities, grader_llm)
 
     agent = create_deep_agent(
         model=llm,

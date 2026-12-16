@@ -3,7 +3,7 @@
 
 这里是跨层共享的类型约束（server ↔ agent ↔ 工具层），只放「对外」形状；
 评审流水线内部的状态形状（Phase / Plan / ReviewResult / HarnessPhaseState）
-在 src/agent/review/state.py。
+在 src/harness/review/state.py。
 """
 from typing import Optional, List
 from pydantic import BaseModel, Field

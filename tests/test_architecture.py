@@ -18,3 +18,20 @@ def test_transport_direction():
         if file.relative_to(SRC).parts[0] != "server":
             for name in imports(file):
                 assert not name.startswith(("src.server", "fastapi")), (file, name)
+
+
+def test_control_plane_is_independent():
+    for file in (SRC / "harness").rglob("*.py"):
+        for name in imports(file):
+            assert not name.startswith(("src.agent", "src.runtime", "src.infrastructure",
+                                        "src.mcp_server", "src.sandbox")), (file, name)
+    for file in (SRC / "core").rglob("*.py"):
+        for name in imports(file):
+            if name.startswith("src."):
+                assert name.startswith("src.core"), (file, name)
+
+
+def test_factory_does_not_define_execution_policy():
+    names = set(imports(SRC / "agent/factory.py"))
+    assert "src.harness.control" in names
+    assert not any(n.startswith(("src.harness.review", "langchain.agents.middleware")) for n in names)

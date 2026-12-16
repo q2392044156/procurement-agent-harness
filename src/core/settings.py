@@ -3,7 +3,6 @@
 
 模型相关配置在 core/llm.py（get_llm / LLM_*），路径在 core/paths.py。
 """
-from src.core.tool_policy import INTERRUPT_ON_TOOLS  # re-export
 from src.core.env import get_env, get_env_int
 
 # ============ MongoDB 配置 ============

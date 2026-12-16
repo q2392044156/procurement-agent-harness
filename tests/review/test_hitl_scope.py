@@ -3,9 +3,9 @@ import ast
 from pathlib import Path
 from types import SimpleNamespace
 
-from src.core.tool_policy import INTERRUPT_ON_TOOLS, MCP_TOOLS, READ_TOOLS, WRITE_TOOLS
+from src.harness.policies.tools import INTERRUPT_ON_TOOLS, MCP_TOOLS, READ_TOOLS, WRITE_TOOLS
 from src.agent.subagents.loader import load_subagent_configs, resolve_subagent_tools
-from src.agent.review.gate import execution_signals
+from src.harness.review.gate import execution_signals
 
 
 def test_registered_tools_have_a_consistent_policy():

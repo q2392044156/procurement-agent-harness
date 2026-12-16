@@ -30,7 +30,7 @@ from src.sandbox.health_middleware import SandboxHealthMiddleware
 from src.agent.skills.sync import SkillsSyncMiddleware
 from src.agent.skills.restore import UserSkillsRestoreMiddleware
 from src.infrastructure.mongo_store import MongoDBStore
-from src.agent.review.phase import (
+from src.harness.review.phase import (
     HarnessPhaseMiddleware,
     load_harness_config,
     should_use_grader,

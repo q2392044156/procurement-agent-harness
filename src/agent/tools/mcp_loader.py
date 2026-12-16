@@ -15,7 +15,7 @@ from typing import List
 from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
-from src.core.tool_policy import MCP_TOOLS
+from src.harness.policies.tools import MCP_TOOLS
 from src.core.settings import MCP_SERVER_URL, MCP_SSE_URL
 from src.core.logging import mcp_logger
 

@@ -14,9 +14,9 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
 
-from src.agent.review.gate import ReviewExecutionGate, SafeRubricMiddleware
-from src.agent.review.phase import HarnessPhaseMiddleware, load_harness_config
-from src.core.tool_policy import INTERRUPT_ON_TOOLS, WRITE_TOOLS
+from src.harness.review.gate import ReviewExecutionGate, SafeRubricMiddleware
+from src.harness.review.phase import HarnessPhaseMiddleware, load_harness_config
+from src.harness.policies.tools import INTERRUPT_ON_TOOLS, WRITE_TOOLS
 from src.runtime.interrupts import pending_request, validated_resume
 
 

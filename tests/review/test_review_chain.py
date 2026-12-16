@@ -12,9 +12,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 from deepagents.middleware.rubric import GraderResponse
 
-from src.agent.review.phase import HarnessPhaseMiddleware, load_harness_config
-from src.agent.review.policy import ReviewPolicy, ReviewRoute
-from src.agent.review.gate import ReviewExecutionGate, SafeRubricMiddleware
+from src.harness.review.phase import HarnessPhaseMiddleware, load_harness_config
+from src.harness.review.policy import ReviewPolicy, ReviewRoute
+from src.harness.review.gate import ReviewExecutionGate, SafeRubricMiddleware
 
 
 class ToolModel(FakeMessagesListChatModel):

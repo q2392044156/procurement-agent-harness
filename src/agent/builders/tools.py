@@ -3,7 +3,8 @@ from src.agent.memory.config import DEFAULT_MEMORY_CONFIG
 from src.agent.skills.catalog import SkillCatalog, attach_to_subagents
 from src.agent.subagents.loader import load_subagent_configs, resolve_subagent_tools, get_delegation_context_prompt
 from src.core.paths import SKILLS_DIR
-from src.core.tool_policy import WRITE_TOOLS
+from src.harness.control import call_limits
+from src.harness.policies.tools import WRITE_TOOLS
 
 
 def build_tools(user_id, store, managed):
@@ -48,4 +49,6 @@ def build_delegates(tools, catalog, readers):
         "tools": [],
     })
     attach_to_subagents(specs, catalog, readers)
+    for spec in specs:
+        spec["middleware"].extend(call_limits())
     return specs, get_delegation_context_prompt(configs)

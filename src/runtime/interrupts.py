@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 
 from langgraph.types import Command
+from src.harness.policies.approval import decision_for
 
 
 def pending_request(snapshot):
@@ -28,17 +29,5 @@ def pending_request(snapshot):
 
 def validated_resume(snapshot, payload):
     pending = pending_request(snapshot)
-    if not pending or payload.get("interrupt_id") != pending["interrupt_id"]:
-        raise ValueError("确认已失效，请重新加载会话")
-    if pending["interrupt_type"] == "order_info_supplement":
-        text = payload.get("supplement")
-        if not isinstance(text, str) or not text.strip():
-            raise ValueError("缺少补充信息")
-        response = {"supplement": text}
-    else:
-        decisions = payload.get("decisions")
-        if (not isinstance(decisions, list) or len(decisions) != len(pending["actions"])
-                or any(d not in ({"type": "approve"}, {"type": "reject"}) for d in decisions)):
-            raise ValueError("请逐项批准或拒绝待确认的操作")
-        response = {"decisions": decisions}
+    response = decision_for(pending, payload)
     return Command(resume={snapshot.interrupts[0].id: response})

@@ -1,5 +1,5 @@
 from evals.business.control_ablation import evaluate
-from src.core.tool_policy import WRITE_TOOLS
+from src.harness.policies.tools import WRITE_TOOLS
 
 
 def test_ablation():
