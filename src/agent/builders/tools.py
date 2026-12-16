@@ -3,6 +3,7 @@ from src.agent.memory.config import DEFAULT_MEMORY_CONFIG
 from src.agent.skills.catalog import SkillCatalog, attach_to_subagents
 from src.agent.subagents.loader import load_subagent_configs, resolve_subagent_tools, get_delegation_context_prompt
 from src.core.paths import SKILLS_DIR
+from src.core.tool_policy import WRITE_TOOLS
 
 
 def build_tools(user_id, store, managed):
@@ -33,5 +34,18 @@ def build_tools(user_id, store, managed):
 def build_delegates(tools, catalog, readers):
     configs = load_subagent_configs()
     specs = resolve_subagent_tools(configs, tools)
+    # Deep Agents otherwise adds an implicit delegate inheriting every parent tool.
+    for spec in specs:
+        for tool in spec["tools"]:
+            if tool.name in WRITE_TOOLS and not (
+                spec["name"] == "procurement-order" and tool.name.startswith("order_")
+            ):
+                raise ValueError(f"Unexpected delegated write: {tool.name}")
+    specs.append({
+        "name": "general-purpose",
+        "description": "只用于整理已提供的长材料，不能查询、变更采购业务。",
+        "system_prompt": "整理输入材料并明确引用出处。不得执行采购操作。",
+        "tools": [],
+    })
     attach_to_subagents(specs, catalog, readers)
     return specs, get_delegation_context_prompt(configs)

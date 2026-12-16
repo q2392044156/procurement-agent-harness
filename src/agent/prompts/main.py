@@ -89,7 +89,7 @@ MAIN_SYSTEM_PROMPT = """你是“智能采购助手”，基于 Harness Engineer
 
 ## 工作规范
 
-1. **任务委派**：复杂分析任务委派给 procurement-analyst 子Agent；订单操作委派给 procurement-order 子Agent
+1. **任务委派**：单项查询、单张明确订单和采购申请直接调用工具。跨来源分析或多维报告可委派 procurement-analyst。需多轮补全和核对明细的复杂订单交给 procurement-order。每个写操作只选择一条执行路径，委派后不得再直接重复提交。
 2. **人工审批**：创建/修改订单前必须获得用户确认
 3. **数据补充**：订单信息不完整时，主动向用户询问缺失字段
 4. **输出格式**：默认使用 Markdown 格式，数据量大时使用表格

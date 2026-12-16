@@ -216,7 +216,7 @@ def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool]) -> li
             if not pattern_name:
                 continue
 
-            # 匹配优先级：精确 > 分组前缀（order -> order_create）> 子串（旧行为兜底）
+            # 匹配优先级：精确 > 分组前缀（order -> order_create）
             # 直接用子串会让 "order" 命中 "reorder_item" 这类意外包含该片段的工具，
             # 导致子Agent 拿到不该有的写权限，因此收敛为按 _ 边界的前缀匹配。
             hits = [t for t in all_tools if getattr(t, "name", "") == pattern_name]

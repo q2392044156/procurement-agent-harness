@@ -51,22 +51,6 @@ context_protocol:
       - next_steps       # 后续步骤提示
     format: markdown
 
-# ===== 人工介入配置 =====
-# 订单创建和修改操作必须经过人工审批
-interrupt_on:
-  order_create:
-    allowed_decisions:
-      - approve
-      - reject
-      - edit
-    description: "采购订单创建审批：请确认订单信息（供应商、零部件、数量、金额）是否正确"
-  order_update:
-    allowed_decisions:
-      - approve
-      - reject
-      - edit
-    description: "采购订单修改审批：请确认修改内容是否正确"
-
 system_prompt: |
   你是采购订单专家，专门负责工业物资采购订单的全生命周期管理。
 

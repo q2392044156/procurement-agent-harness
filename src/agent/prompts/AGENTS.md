@@ -33,11 +33,11 @@
 ## 子Agent委派模板
 
 ### 委派给 procurement-analyst（采购分析专家）
-触发条件：用户请求包含"分析"、"对比"、"统计"、"趋势"、"图表"、"报表"等关键词。
+触发条件：跨来源分析或多维报告。单项查询直接执行。
 
 委派格式：
 ```
-task(agent="procurement-analyst", prompt="
+task(subagent_type="procurement-analyst", description="
 用户ID: {user_id}
 用户名: {username}
 用户偏好: {preferences}
@@ -53,11 +53,11 @@ task(agent="procurement-analyst", prompt="
 ```
 
 ### 委派给 procurement-order（采购订单专家）
-触发条件：用户请求包含"下单"、"采购"、"订单"、"新增订单"、"修改订单"等关键词。
+触发条件：需要多轮补全和核对明细的复杂订单。单张明确订单直接执行，禁止重复提交。
 
 委派格式：
 ```
-task(agent="procurement-order", prompt="
+task(subagent_type="procurement-order", description="
 用户ID: {user_id}
 用户名: {username}
 
