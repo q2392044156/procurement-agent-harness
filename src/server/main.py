@@ -33,6 +33,7 @@ async def _sandbox_maintenance(stop_event: asyncio.Event) -> None:
     """
     while not stop_event.is_set():
         try:
+            agent_loader.evict_idle()
             await asyncio.to_thread(artifacts.cleanup)
             await asyncio.to_thread(sandbox_manager.cleanup_idle_sandboxes)
             await asyncio.to_thread(sandbox_manager.ensure_warm_pool)
@@ -70,6 +71,7 @@ async def lifespan(app: FastAPI):
             with suppress(asyncio.CancelledError):
                 await maintenance_task
         # 不销毁已认领容器：Manager 会把 user → container 映射持久化，重启后可恢复。
+        agent_loader.close()
         await close_mongo_client()
 
 

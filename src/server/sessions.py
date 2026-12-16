@@ -4,6 +4,12 @@ AgentLoader 单例
 """
 import asyncio
 import uuid
+import time
+from weakref import WeakValueDictionary
+from contextlib import asynccontextmanager
+from src.core.env import get_env_int
+from src.agent.tools.mcp_loader import invalidate_cache, tools_available
+from src.sandbox.holder import set_sandbox, get_sandbox
 from dataclasses import dataclass
 from pymongo.errors import DuplicateKeyError
 from typing import Any, Optional
@@ -21,33 +27,22 @@ class AgentSession:
     user_id: str
     username: str
     agent: Any
-    run_lock: asyncio.Lock
+    last_used: float
+    refresh_at: float
 
 
 class AgentLoader:
     """Agent 加载器单例 - 管理 Agent 生命周期."""
 
-    _instance: Optional['AgentLoader'] = None
-
-    def __new__(cls):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._instance._initialized = False
-        return cls._instance
-
     def __init__(self):
-        if self._initialized:
-            return
-        self._initialized = True
-        # ``agent`` 保留为旧代码的兼容字段；新链路一律使用 ``get_session``。
-        self.agent = None
+        self.idle_seconds = max(1, get_env_int("AGENT_SESSION_IDLE_SECONDS", 1800))
+        self.max_sessions = max(1, get_env_int("AGENT_MAX_SESSIONS", 64))
+        self._locks = WeakValueDictionary()
         self._checkpointer = None
         self._store = None
         self._mongo_client = None
         self._sessions: dict[str, AgentSession] = {}
         self._resources_lock: asyncio.Lock | None = None
-        self._sessions_lock: asyncio.Lock | None = None
-        self._session_build_locks: dict[str, asyncio.Lock] = {}
         web_logger.info("AgentLoader initialized")
 
     async def _ensure_resources(self):
@@ -86,47 +81,66 @@ class AgentLoader:
             web_logger.error(f"Failed to initialize shared Agent resources: {e}")
             raise
 
-    async def initialize(self, user_id: str | None = None, username: str = "用户"):
-        """兼容旧调用：初始化共享资源，可选地预创建一个用户会话。"""
-        await self._ensure_resources()
-        if user_id is not None:
-            await self.get_session(user_id, username)
-
-    async def get_session(self, user_id: str, username: str = "用户") -> AgentSession:
-        """获取用户独享的 Agent 会话，避免不同用户共享 Sandbox/中间件状态。"""
+    async def initialize(self):
         await self._ensure_resources()
 
-        if self._sessions_lock is None:
-            self._sessions_lock = asyncio.Lock()
-        async with self._sessions_lock:
+    def user_lock(self, user_id):
+        # Single event loop. Waiting callers keep a strong reference to this lock.
+        return self._locks.setdefault(user_id, asyncio.Lock())
+
+    def discard(self, user_id):
+        self._sessions.pop(user_id, None)
+        invalidate_cache(user_id)
+        set_sandbox(None, user_id)
+
+    def evict_idle(self):
+        now = time.monotonic()
+        for session in sorted(self._sessions.values(), key=lambda s: s.last_used):
+            if self.user_lock(session.user_id).locked():
+                continue
+            if now - session.last_used >= self.idle_seconds or len(self._sessions) > self.max_sessions:
+                self.discard(session.user_id)
+
+    @asynccontextmanager
+    async def session(self, user_id, username="用户"):
+        """Serialize the entire turn, including construction and history reads."""
+        await self._ensure_resources()
+        async with self.user_lock(user_id):
             existing = self._sessions.get(user_id)
-            if existing is not None:
-                return existing
-            build_lock = self._session_build_locks.setdefault(user_id, asyncio.Lock())
+            if not existing or time.monotonic() >= existing.refresh_at:
+                if existing:
+                    self.discard(user_id)
+                build = asyncio.create_task(asyncio.to_thread(self._build_agent_for_user, user_id, username))
+                try:
+                    agent = await asyncio.shield(build)
+                except asyncio.CancelledError:
+                    # The worker can still register a sandbox. Keep the user lock until it stops.
+                    try:
+                        await build
+                    finally:
+                        self.discard(user_id)
+                    raise
+                except Exception:
+                    self.discard(user_id)
+                    raise
+                now = time.monotonic()
+                ready = tools_available(user_id) and get_sandbox(user_id) is not None
+                existing = AgentSession(user_id, username, agent, now, now + (300 if ready else 30))
+                self._sessions[user_id] = existing
+            self.evict_idle()
+            try:
+                yield existing
+            finally:
+                existing.last_used = time.monotonic()
 
-        async with build_lock:
-            async with self._sessions_lock:
-                existing = self._sessions.get(user_id)
-                if existing is not None:
-                    return existing
-
-            agent = await asyncio.to_thread(
-                self._build_agent_for_user, user_id, username
-            )
-            session = AgentSession(
-                user_id=user_id,
-                username=username,
-                agent=agent,
-                run_lock=asyncio.Lock(),
-            )
-            async with self._sessions_lock:
-                self._sessions[user_id] = session
-                self._session_build_locks.pop(user_id, None)
-                # 兼容仍读取该字段的调试脚本。
-                if user_id == "default_user":
-                    self.agent = agent
-            web_logger.info(f"Agent session ready for user: {user_id}")
-            return session
+    def close(self):
+        for user_id in list(self._sessions):
+            self.discard(user_id)
+        if self._store is not None:
+            self._store.close()
+        if self._mongo_client is not None:
+            self._mongo_client.close()
+        self._store = self._mongo_client = self._checkpointer = None
 
     def _build_agent_for_user(self, user_id: str, username: str):
         """在线程池中构建 Agent；其中包含 Docker/Mongo 同步 I/O。"""
@@ -188,8 +202,7 @@ class AgentLoader:
 
     async def pending(self, thread_id, user_id):
         from src.server.interrupts import pending_request
-        session = await self.get_session(user_id)
-        async with session.run_lock:
+        async with self.session(user_id) as session:
             return pending_request(await session.agent.aget_state(self.create_config(thread_id, user_id)))
 
     async def save_conversation(self, thread_id: str, user_id: str, title: str = "新对话"):

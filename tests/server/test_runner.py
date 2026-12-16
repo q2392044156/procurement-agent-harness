@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -33,7 +34,11 @@ def test_stream_publishes_only_final_root_answer(monkeypatch):
     app = graph.compile(checkpointer=InMemorySaver())
     lock = asyncio.Lock()
     session = SimpleNamespace(agent=app, run_lock=lock)
-    loader = SimpleNamespace(get_session=AsyncMock(return_value=session), store=None,
+    @asynccontextmanager
+    async def use_session(*args):
+        async with lock:
+            yield session
+    loader = SimpleNamespace(session=use_session, store=None,
         get_conversation_user_id=AsyncMock(return_value="7"), get_display_messages=AsyncMock(return_value=[]),
         create_config=lambda t,u: {"configurable":{"thread_id":t}},
         save_display_messages=AsyncMock(), save_harness_trace=AsyncMock(), save_conversation=AsyncMock())

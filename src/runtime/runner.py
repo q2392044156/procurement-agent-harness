@@ -21,8 +21,7 @@ class AgentRunner:
         trace, trace_token = start_trace(thread_id, user_id)
         status = "cancelled"
         try:
-            session = await self.loader.get_session(user_id, username)
-            async with session.run_lock:
+            async with self.loader.session(user_id, username) as session:
                 with ExitStack() as cleanup:
                     if sandbox_manager.acquire_lease(user_id):
                         cleanup.callback(sandbox_manager.release_lease, user_id)

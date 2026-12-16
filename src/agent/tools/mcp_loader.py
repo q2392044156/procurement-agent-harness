@@ -164,8 +164,14 @@ def load_mcp_tools_sync(user_id: str = "default_user", force_refresh: bool = Fal
         return asyncio.run(load_mcp_tools(user_id, force_refresh))
 
 
-def invalidate_cache():
-    """清除工具缓存（MCP Server 重启后调用）"""
-    _cached_tools.clear()
-    _cache_time.clear()
-    mcp_logger.info("MCP tools cache invalidated")
+def tools_available(user_id: str) -> bool:
+    return {tool.name for tool in _cached_tools.get(user_id, [])} == MCP_TOOLS
+
+
+def invalidate_cache(user_id: str | None = None):
+    if user_id is None:
+        _cached_tools.clear()
+        _cache_time.clear()
+    else:
+        _cached_tools.pop(user_id, None)
+        _cache_time.pop(user_id, None)

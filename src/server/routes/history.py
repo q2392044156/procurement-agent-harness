@@ -30,6 +30,6 @@ async def get_messages(thread_id: str, user_id: str = Header(alias="X-User-Id"))
 async def delete_conversation(thread_id: str, user_id: str = Header(alias="X-User-Id")):
     if await agent_loader.get_conversation_user_id(thread_id) != user_id:
         raise HTTPException(404, "会话不存在")
-    """删除会话"""
-    await agent_loader.delete_conversation(thread_id)
+    async with agent_loader.user_lock(user_id):
+        await agent_loader.delete_conversation(thread_id)
     return {"success": True, "message": f"会话 {thread_id} 已删除"}
