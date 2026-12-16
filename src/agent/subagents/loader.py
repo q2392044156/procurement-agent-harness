@@ -225,8 +225,6 @@ def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool]) -> li
                     t for t in all_tools
                     if str(getattr(t, "name", "")).startswith(pattern_name + "_")
                 ]
-            if not hits:
-                hits = [t for t in all_tools if pattern_name in str(getattr(t, "name", ""))]
 
             if not hits:
                 agent_logger.warning(
@@ -238,11 +236,11 @@ def resolve_subagent_tools(configs: list[dict], all_tools: list[BaseTool]) -> li
                 if tool not in matched_tools:
                     matched_tools.append(tool)
         
-        # 继承主 Agent 的写操作清单；YAML 显式配置可覆盖单个工具的策略
+        # YAML 可增加确认要求，不能替换统一写策略。
         interrupt_on = dict(INTERRUPT_ON_TOOLS)
         explicit_interrupts = _parse_interrupt_on(config)
         if explicit_interrupts:
-            interrupt_on.update(explicit_interrupts)
+            interrupt_on = {**explicit_interrupts, **interrupt_on}
 
         # 校验 output_format 契约结构（非法则记录错误，仍继续创建但契约不注入）
         output_contract = ""

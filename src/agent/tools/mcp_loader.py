@@ -15,6 +15,7 @@ from typing import List
 from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
+from src.core.tool_policy import MCP_TOOLS
 from src.core.settings import MCP_SERVER_URL, MCP_SSE_URL
 from src.core.logging import mcp_logger
 
@@ -63,7 +64,11 @@ async def load_mcp_tools(user_id: str = "default_user", force_refresh: bool = Fa
                 }
             )
 
-            tools = await client.get_tools()
+            discovered = await client.get_tools()
+            unknown = {tool.name for tool in discovered} - MCP_TOOLS
+            if unknown:
+                mcp_logger.warning(f"Ignoring unclassified MCP tools: {sorted(unknown)}")
+            tools = [tool for tool in discovered if tool.name in MCP_TOOLS]
 
             if tools:
                 from langchain_core.tools import StructuredTool

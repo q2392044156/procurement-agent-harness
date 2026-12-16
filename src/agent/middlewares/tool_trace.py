@@ -16,6 +16,7 @@ from typing import Any, Awaitable, Callable
 from langchain.agents.middleware import AgentMiddleware, ToolCallRequest
 from langchain_core.messages import ToolMessage
 
+from src.core.tool_policy import WRITE_TOOLS
 from src.observability.trace import current_trace
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -61,6 +62,7 @@ def record_tool_call(
         "thread_id": _thread_id(),
         "user_id": user_id,
         "tool": tool,
+        "business_write": tool in WRITE_TOOLS,
         "args_keys": args_keys or [],
         "status": status,
         "error": error,

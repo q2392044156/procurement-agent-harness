@@ -1,38 +1,40 @@
-"""验证写操作 HITL 覆盖主 Agent 与子 Agent。"""
-import sys
+"""从所有 MCP 工具实现反查业务写入，避免只验证手写名单。"""
+import ast
 from pathlib import Path
+from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-from src.core.settings import INTERRUPT_ON_TOOLS  # noqa: E402
-from src.agent.subagents.loader import load_subagent_configs, resolve_subagent_tools  # noqa: E402
-
-
-class FakeTool:
-    def __init__(self, name: str):
-        self.name = name
+from src.core.tool_policy import INTERRUPT_ON_TOOLS, MCP_TOOLS, READ_TOOLS, WRITE_TOOLS
+from src.agent.subagents.loader import load_subagent_configs, resolve_subagent_tools
+from src.agent.review.gate import execution_signals
 
 
-REQUIRED = {
-    "order_create", "order_update", "order_submit", "order_close", "order_cancel",
-    "requisition_create", "requisition_submit", "requisition_cancel", "requisition_convert",
-}
-
-
-def main() -> int:
-    assert REQUIRED.issubset(INTERRUPT_ON_TOOLS), INTERRUPT_ON_TOOLS
-    fake_tools = [FakeTool(name) for name in sorted(REQUIRED)]
-    specs = resolve_subagent_tools(load_subagent_configs(), fake_tools)
-    assert specs, "no subagent specs loaded"
+def test_registered_tools_have_a_consistent_policy():
+    found = set()
+    writes = set()
+    for file in (Path(__file__).parents[2] / "src/mcp_server/tools").glob("*.py"):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if not any(ast.unparse(d).startswith("mcp.tool(") for d in node.decorator_list):
+                continue
+            assert node.name not in found
+            found.add(node.name)
+            if any(isinstance(call, ast.Call) and ast.unparse(call.func) in {
+                "erp_client.post", "erp_client.put", "erp_client.patch", "erp_client.delete"
+            } for call in ast.walk(node)):
+                writes.add(node.name)
+    assert not READ_TOOLS & WRITE_TOOLS
+    assert found == MCP_TOOLS
+    assert writes == WRITE_TOOLS == set(INTERRUPT_ON_TOOLS)
+    for name in found:
+        _, blocked = execution_signals({"messages": [SimpleNamespace(tool_calls=[{"name": name}])]})
+        assert blocked == (name in writes), name
+    specs = resolve_subagent_tools(load_subagent_configs(), [SimpleNamespace(name=n) for n in found])
+    assert specs
     for spec in specs:
-        interrupt_on = spec.get("interrupt_on") or {}
-        missing = REQUIRED - set(interrupt_on)
-        assert not missing, f"{spec['name']} missing HITL: {sorted(missing)}"
-        print(f"PASS {spec['name']}: {sorted(interrupt_on)}")
-    print(f"HITL SCOPE: PASS (main + {len(specs)} subagents, {len(REQUIRED)} write tools)")
-    return 0
+        assert all(spec["interrupt_on"][n] is True for n in writes)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    test_registered_tools_have_a_consistent_policy()
+    print("HITL SCOPE: PASS")

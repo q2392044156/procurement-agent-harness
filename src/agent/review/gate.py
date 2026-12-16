@@ -1,5 +1,6 @@
 """Execution evidence can upgrade routing; writes must not be replayed by grading."""
 import json
+from src.core.tool_policy import blocks_review_replay
 from deepagents import RubricMiddleware
 from langchain.agents.middleware import AgentMiddleware, hook_config
 from src.agent.review.state import HarnessPhaseState
@@ -15,7 +16,7 @@ def execution_signals(state):
         for call in getattr(m, "tool_calls", []) or []:
             name = call.get("name", "").lower()
             calls.append(name)
-            if any(word in name for word in ("create", "update", "delete", "remove", "inbound", "outbound", "stock_in", "stock_out", "adjust", "execute", "install")):
+            if blocks_review_replay(name):
                 writes = True
                 signals.add("write_or_execution_attempt")
             if name == "task":

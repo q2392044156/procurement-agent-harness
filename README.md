@@ -97,16 +97,17 @@ flowchart LR
 
 ### 写操作与人工确认
 
-9 个写工具全部经过 HITL：
+12 个写工具全部经过 HITL：
 
 ```text
 order_create / order_update / order_submit / order_close / order_cancel
+supplier_create / supplier_update_status / part_create
 requisition_create / requisition_submit / requisition_cancel / requisition_convert
 ```
 
 - 执行前中断，等待 `approve` / `reject`；
 - 批准后只执行一次，拒绝不落库；
-- 平台按“操作 + 用户 + 请求内容”做幂等，重试不会重复建单；
+- 平台对建单等接口按“操作 + 用户 + 请求内容”做限时幂等，评审禁止自动重放业务写入；
 - 中断状态持久化在 MongoDB，进程重启后可以通过同一 `thread_id` 恢复。
 
 ### 知识库问答（RAG）
@@ -483,7 +484,7 @@ Agent 通过平台登录态识别用户，使用平台的演示账号：
 ## 边界与安全说明
 
 - 本项目是面试展示型 Agent 运行时，不等同于生产级智能体平台。
-- 不代替审批、不自动收货、不直接修改库存；9 个写工具全部需要 HITL。
+- 不代替审批、不自动收货、不直接修改库存；12 个写工具全部需要 HITL。
 - 不直连业务数据库，不持有超级权限；权限和数据范围由平台最终裁决。
 - 内部工具面只接受 `X-Internal-Token`，并透传 `X-User-Id`；`/api/**` 不通过 Nginx 对外暴露。
 - 不把业务单据缓存进长期记忆，只保存偏好与摘要。

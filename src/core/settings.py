@@ -3,6 +3,7 @@
 
 模型相关配置在 core/llm.py（get_llm / LLM_*），路径在 core/paths.py。
 """
+from src.core.tool_policy import INTERRUPT_ON_TOOLS  # re-export
 from src.core.env import get_env, get_env_int
 
 # ============ MongoDB 配置 ============
@@ -40,20 +41,3 @@ def skills_store_namespace(user_id: str) -> tuple[str, str]:
 MAX_MODEL_CALLS = get_env_int("MAX_MODEL_CALLS", 50)
 MAX_TOOL_CALLS = get_env_int("MAX_TOOL_CALLS", 30)
 SUMMARIZATION_THRESHOLD = 0.85  # 85% 上下文窗口时触发摘要
-
-# ============ 中断配置 ============
-# 所有写操作都必须人工确认；只读工具不中断。
-# 值必须是 True（或 HumanInTheLoopMiddleware 的 InterruptOnConfig），
-# 传 dict 会被 deepagents 静默忽略，导致写操作直接执行。
-_WRITE_TOOLS = (
-    "order_create",
-    "order_update",
-    "order_submit",
-    "order_close",
-    "order_cancel",
-    "requisition_create",
-    "requisition_submit",
-    "requisition_cancel",
-    "requisition_convert",
-)
-INTERRUPT_ON_TOOLS = {name: True for name in _WRITE_TOOLS}
