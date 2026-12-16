@@ -5,7 +5,7 @@
 核心设计（Harness 思想）：
 - 所有文件必须先生成在 Docker 沙箱内（/workspace/output/）
 - 用户需要下载时，通过 download_sandbox_file 工具从沙箱提取到本地
-- 沙箱不可用时回退到本地生成
+- 沙箱不可用时禁用生成
 
 使用场景：
 - 采购分析报告 → Markdown
@@ -17,7 +17,6 @@ import os
 import json
 import csv
 import io
-from pathlib import Path
 from datetime import datetime
 from langchain_core.tools import tool
 
@@ -26,8 +25,6 @@ from src.sandbox.holder import get_sandbox, has_sandbox
 
 # 沙箱内输出目录
 SANDBOX_OUTPUT_DIR = "/workspace/output"
-# 本地回退目录
-LOCAL_DOWNLOAD_DIR = Path(__file__).resolve().parents[3] / "data" / "download"
 
 
 @tool
@@ -88,7 +85,7 @@ def _generate_markdown(title: str, content: str, filename: str) -> str:
     md_content += "---\n\n"
     md_content += content
 
-    return _write_to_sandbox_or_local(f"{filename}.md", md_content, title, "Markdown")
+    return _write_to_sandbox(f"{filename}.md", md_content, title, "Markdown")
 
 
 def _generate_html(title: str, content: str, filename: str) -> str:
@@ -155,7 +152,7 @@ def _generate_html(title: str, content: str, filename: str) -> str:
 </body>
 </html>"""
 
-    return _write_to_sandbox_or_local(f"{filename}.html", html, title, "HTML")
+    return _write_to_sandbox(f"{filename}.html", html, title, "HTML")
 
 
 def _generate_csv(title: str, content: str, filename: str) -> str:
@@ -175,7 +172,7 @@ def _generate_csv(title: str, content: str, filename: str) -> str:
     except (json.JSONDecodeError, AttributeError):
         csv_content = f"# {title}\n" + content
 
-    return _write_to_sandbox_or_local(f"{filename}.csv", csv_content, title, "CSV")
+    return _write_to_sandbox(f"{filename}.csv", csv_content, title, "CSV")
 
 
 def _generate_json(title: str, content: str, filename: str) -> str:
@@ -192,7 +189,7 @@ def _generate_json(title: str, content: str, filename: str) -> str:
     }
     json_content = json.dumps(wrapper, ensure_ascii=False, indent=2)
 
-    return _write_to_sandbox_or_local(f"{filename}.json", json_content, title, "JSON")
+    return _write_to_sandbox(f"{filename}.json", json_content, title, "JSON")
 
 
 def _generate_text(title: str, content: str, filename: str) -> str:
@@ -204,11 +201,11 @@ def _generate_text(title: str, content: str, filename: str) -> str:
     text += f"{'=' * 60}\n\n"
     text += content
 
-    return _write_to_sandbox_or_local(f"{filename}.txt", text, title, "纯文本")
+    return _write_to_sandbox(f"{filename}.txt", text, title, "纯文本")
 
 
-def _write_to_sandbox_or_local(filename: str, content: str, title: str, format_name: str) -> str:
-    """核心写入逻辑：优先写入沙箱，回退到本地"""
+def _write_to_sandbox(filename: str, content: str, title: str, format_name: str) -> str:
+    """核心写入逻辑：仅写入沙箱"""
     sandbox = get_sandbox()
 
     if sandbox is not None:
@@ -231,24 +228,8 @@ def _write_to_sandbox_or_local(filename: str, content: str, title: str, format_n
                 f"传入沙箱路径: {sandbox_path}"
             )
         except Exception as e:
-            agent_logger.warning(f"Sandbox write failed ({e}), falling back to local")
-
-    # 回退：写入本地
-    LOCAL_DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    file_path = LOCAL_DOWNLOAD_DIR / filename
-    file_path.write_text(content, encoding="utf-8")
-    file_size = file_path.stat().st_size
-    download_url = f"http://localhost:8000/api/download/{file_path.name}"
-
-    agent_logger.info(f"Document generated locally: {file_path.name} ({file_size} bytes)")
-    return (
-        f"✅ 文档生成成功!\n"
-        f"标题: {title}\n"
-        f"格式: {format_name}\n"
-        f"文件大小: {file_size / 1024:.1f} KB\n"
-        f"下载链接: {download_url}\n"
-        f"本地路径: {file_path}"
-    )
+            agent_logger.warning(f"Sandbox write failed ({e})")
+    return "沙箱不可用，无法生成文档"
 
 
 @tool

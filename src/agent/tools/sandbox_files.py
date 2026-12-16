@@ -19,14 +19,15 @@ from src.agent.runtime import get_current_user_id
 from src.core.logging import agent_logger
 from src.sandbox.holder import get_sandbox
 
-DOWNLOAD_DIR = Path(__file__).resolve().parents[3] / "data" / "download"
+from src.infrastructure.artifacts import publish
+from src.observability.trace import current_trace
 
 
 def _get_bound_sandbox():
     """取当前请求绑定的沙箱；未绑定（脚本、单测）返回 None。"""
     try:
         return get_sandbox(get_current_user_id())
-    except Exception as e:  # noqa: BLE001 - 取不到就走本地回退
+    except Exception as e:  # noqa: BLE001
         agent_logger.warning(f"Cannot resolve bound sandbox: {e}")
         return None
 
@@ -54,55 +55,17 @@ def download_sandbox_file(remote_path: str, filename: str = "") -> str:
         下载链接和本地路径，或错误信息
     """
     filename = filename or Path(remote_path).name
-    target = DOWNLOAD_DIR / filename
-
     sandbox = _get_bound_sandbox()
-    if sandbox is not None:
-        try:
-            content = sandbox.read_file_bytes(remote_path)
-        except FileNotFoundError:
-            return f"文件不存在于沙箱中: {remote_path}"
-        except Exception as e:  # noqa: BLE001 - 读失败时把原因返回给模型
-            agent_logger.error(f"Sandbox download error: {e}")
-            return f"无法读取沙箱文件: {remote_path} — {e}"
-
-        DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(content)
-        agent_logger.info(
-            f"File downloaded from sandbox: {remote_path} -> {target} ({len(content)} bytes)"
-        )
-        return (
-            f"✅ 文件已从沙箱下载!\n"
-            f"沙箱路径: {remote_path}\n"
-            f"文件大小: {len(content) / 1024:.1f} KB\n"
-            f"下载链接: {_download_url(filename)}\n"
-            f"本地路径: {target}"
-        )
-
-    # 回退：开发模式（LocalShell / 本地文件）
-    source = Path(remote_path)
-    if source.exists():
-        if source.is_dir():
-            return f"路径是目录而非文件: {remote_path}"
-
-        DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(source.read_bytes())
-        agent_logger.info(f"File downloaded (local fallback): {source} -> {target}")
-        return (
-            f"✅ 文件已下载!\n"
-            f"路径: {remote_path}\n"
-            f"文件大小: {source.stat().st_size / 1024:.1f} KB\n"
-            f"下载链接: {_download_url(filename)}\n"
-            f"本地路径: {target}\n"
-            f"(注: 沙箱不可用，使用本地文件)"
-        )
-
-    return (
-        f"文件下载失败:\n"
-        f"- 沙箱路径: {remote_path}\n"
-        f"- 沙箱状态: 不可用（当前请求没有绑定沙箱）\n"
-        f"请确认文件已在沙箱中生成。"
-    )
+    trace = current_trace()
+    if sandbox is None or trace is None:
+        return "无法导出，缺少当前会话或沙箱"
+    try:
+        content = sandbox.read_file_bytes(remote_path)
+        key = publish(get_current_user_id(), trace.thread_id, filename, content)
+    except Exception as exc:
+        agent_logger.warning("Sandbox export failed: %s", exc)
+        return "文件导出失败，请检查沙箱路径和文件名"
+    return f"文件已从沙箱下载 ({len(content)} bytes)\n下载链接: {_download_url(key)}"
 
 
 @tool

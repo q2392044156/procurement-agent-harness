@@ -6,7 +6,7 @@
 from typing import Optional
 
 from deepagents import create_deep_agent
-from deepagents.backends import CompositeBackend, StoreBackend, LocalShellBackend
+from deepagents.backends import CompositeBackend, StoreBackend, StateBackend
 from langchain.agents.middleware import (
     ModelCallLimitMiddleware,
     ToolCallLimitMiddleware,
@@ -129,9 +129,9 @@ def create_main_agent(
         )
     except Exception as e:
         agent_logger.warning(
-            f"Managed Docker sandbox unavailable ({e}), falling back to LocalShell"
+            f"Managed Docker sandbox unavailable ({e}), disabling sandbox tools"
         )
-        sandbox_backend = LocalShellBackend(virtual_mode=True)
+        sandbox_backend = StateBackend()
         from src.sandbox.holder import set_sandbox
         set_sandbox(None, user_context.user_id)
 
@@ -165,6 +165,9 @@ def create_main_agent(
     custom_tools = [generate_chart, web_search, web_fetch, install_skill, list_user_skills, request_order_info,
                     download_sandbox_file, list_sandbox_files,
                     generate_document, generate_table_report]
+
+    if not managed_sandbox:
+        custom_tools = [web_search, web_fetch, list_user_skills, request_order_info]
 
     # 三层记忆：COLD 层按需检索 + 显式写入（WARM 层已在系统提示词里常驻注入）
     if DEFAULT_MEMORY_CONFIG.memory_tools_enabled:
@@ -297,7 +300,7 @@ def create_main_agent(
         middleware=middlewares,
         subagents=subagents if subagents else None,
         skills=None,
-        memory=[str(PROMPTS_DIR / "AGENTS.md")],
+        memory=["/workspace/src/src/agent/prompts/AGENTS.md"] if managed_sandbox else None,
         backend=composite_backend,
         interrupt_on=None,
         checkpointer=checkpointer,

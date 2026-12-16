@@ -56,7 +56,7 @@ class SandboxHealthMiddleware(AgentMiddleware):
         return None
 
     def _check_and_recover(self) -> None:
-        # LocalShell fallback 没有 Manager，保持原有开发模式语义。
+        # 无执行能力的后端不参与容器恢复。
         if self._sandbox_manager is None or self._sandbox_backend is None:
             self._healthy = True
             return

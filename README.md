@@ -128,7 +128,7 @@ requisition_create / requisition_submit / requisition_cancel / requisition_conve
 ### 产物与可观测
 
 - 生成图表、Excel/Word 报告；图表与文档先落在沙箱，再由 `download_sandbox_file` 回传到
-  `data/download/`，通过 `GET /api/download/<文件名>` 直接预览或下载（图片内联、其余附件）；
+  `data/download/`，通过平台 `/api/v1/ai/files/<文件标识>` 鉴权下载，绑定用户和会话，默认有效 24 小时（`ARTIFACT_TTL_SECONDS`）。无 Docker 时禁用执行和产物工具；
 - 沙箱镜像预装 matplotlib/numpy/pandas 与 Noto CJK 字体，中文标题不会变方框；
 - 每次请求生成 32 位 `trace_id`，记录 Turn 耗时、状态、HITL 中断、工具/模型调用和 token；
 - 工具 trace：`trace_id / request_id / thread_id / user_id / tool / 耗时 / 状态`；

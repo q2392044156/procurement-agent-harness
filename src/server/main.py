@@ -6,7 +6,8 @@ import os
 import asyncio
 import hmac
 import time
-from pathlib import Path
+from src.infrastructure import artifacts
+from src.server.sessions import agent_loader
 from urllib.parse import quote
 from contextlib import asynccontextmanager, suppress
 
@@ -32,6 +33,7 @@ async def _sandbox_maintenance(stop_event: asyncio.Event) -> None:
     """
     while not stop_event.is_set():
         try:
+            await asyncio.to_thread(artifacts.cleanup)
             await asyncio.to_thread(sandbox_manager.cleanup_idle_sandboxes)
             await asyncio.to_thread(sandbox_manager.ensure_warm_pool)
         except Exception as exc:
@@ -52,7 +54,7 @@ async def lifespan(app: FastAPI):
     stop_event = asyncio.Event()
     maintenance_task = None
     try:
-        # 预热失败不阻止 Web 服务启动；首个请求仍会按需创建并回退到 LocalShell。
+        # 预热失败不阻止 Web 服务启动；首个请求仍会按需创建并降级为无执行能力的后端。
         # 先清掉配置过期的旧容器（挂载布局/镜像变了），再补预热池。
         await asyncio.to_thread(sandbox_manager.prune_stale_containers)
         await asyncio.to_thread(sandbox_manager.ensure_warm_pool)
@@ -126,15 +128,12 @@ async def rate_limit(request: Request, call_next):
 
 @app.middleware("http")
 async def require_internal_token(request: Request, call_next):
-    """配置共享令牌后，仅接受业务后端发起的内部 API 调用。
-
-    ``/api/download/`` 例外：下载链接是直接渲染给浏览器点击的（``<a href>``），
-    浏览器无法附带 ``X-Internal-Token`` 请求头。该路由只按文件名回读
-    ``data/download/`` 下的生成文件，并做了目录穿越校验。
-    """
+    """下载也必须从带内部令牌的平台代理访问。"""
     expected = os.getenv("AGENT_INTERNAL_TOKEN", "").strip()
     path = request.url.path
-    if expected and path.startswith("/api/") and not path.startswith("/api/download/"):
+    if path.startswith("/api/download/") and not expected:
+        return JSONResponse(status_code=503, content={"detail": "下载服务未配置"})
+    if expected and path.startswith("/api/"):
         supplied = request.headers.get("X-Internal-Token", "")
         if not hmac.compare_digest(expected, supplied):
             return JSONResponse(status_code=401, content={"detail": "invalid internal token"})
@@ -144,11 +143,6 @@ async def require_internal_token(request: Request, call_next):
 app.include_router(chat_router)
 app.include_router(history_router)
 app.include_router(observability_router)
-
-# 文件下载目录（图表等生成文件）
-DOWNLOAD_DIR = Path(__file__).resolve().parents[2] / "data" / "download"
-DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-
 
 _DOWNLOAD_MEDIA_TYPES = {
     ".png": "image/png",
@@ -166,22 +160,23 @@ _DOWNLOAD_MEDIA_TYPES = {
 
 
 @app.get("/api/download/{filename}")
-async def download_file(filename: str):
-    """提供生成文件（图表 PNG、报告 MD 等）的下载/预览。"""
+async def download_file(filename: str, request: Request):
     from fastapi import HTTPException
 
-    # 只允许 DOWNLOAD_DIR 顶层的文件名，挡掉 ../ 与绝对路径
-    candidate = (DOWNLOAD_DIR / filename).resolve()
-    if candidate.parent != DOWNLOAD_DIR.resolve() or not candidate.is_file():
-        raise HTTPException(status_code=404, detail=f"文件不存在: {filename}")
+    user_id = request.headers.get("X-User-Id", "")
+    item = artifacts.resolve(user_id, filename) if user_id and user_id != "default_user" else None
+    if not item or await agent_loader.get_conversation_user_id(item[1]) != user_id:
+        raise HTTPException(status_code=404, detail="文件不存在或已过期")
+    candidate = item[0]
 
     media_type = _DOWNLOAD_MEDIA_TYPES.get(candidate.suffix.lower(), "application/octet-stream")
-    inline = media_type.startswith("image/")
+    inline = media_type in {"image/png", "image/jpeg", "image/webp", "image/gif"}
     # 中文文件名不能直接塞进 Content-Disposition：HTTP 头按 latin-1 编码，raw 中文会
     # 抛 UnicodeEncodeError（表现为 500）。RFC 6266 的写法是 ASCII 兜底 + filename*
     # 再给一遍 UTF-8 编码的名字。
     ascii_name = filename.encode("ascii", "ignore").decode("ascii").strip() or "download"
     headers = {
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
         "Content-Disposition": (
             f'{"inline" if inline else "attachment"}; '
             f'filename="{ascii_name}"; filename*=UTF-8\'\'{quote(filename)}'

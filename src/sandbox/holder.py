@@ -14,8 +14,9 @@ from typing import Any
 
 
 DEFAULT_USER_ID = "default_user"
+_UNBOUND = object()
 _request_sandbox: ContextVar[Any | None] = ContextVar(
-    "erp_agent_request_sandbox", default=None
+    "erp_agent_request_sandbox", default=_UNBOUND
 )
 _sandboxes_by_user: dict[str, Any] = {}
 _registry_lock = RLock()
@@ -33,7 +34,7 @@ def set_sandbox(sandbox: Any | None, user_id: str = DEFAULT_USER_ID) -> None:
 def get_sandbox(user_id: str | None = None) -> Any | None:
     """获取当前请求的沙箱；非请求上下文时可按用户查注册表。"""
     sandbox = _request_sandbox.get()
-    if sandbox is not None:
+    if sandbox is not _UNBOUND:
         return sandbox
     with _registry_lock:
         return _sandboxes_by_user.get(user_id or DEFAULT_USER_ID)

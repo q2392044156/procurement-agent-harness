@@ -3,7 +3,6 @@
 只使用稳定 Proxy 暴露的公开能力，因此健康检查重建后的同一个 Agent、
 CompositeBackend 和工具对象都能继续复用。
 """
-import fnmatch
 import io
 import tarfile
 from pathlib import Path
@@ -13,40 +12,24 @@ from src.core.paths import PROJECT_ROOT
 
 
 def _upload_project_to_sandbox(sandbox) -> bool:
-    """
-    将项目文件上传到沙箱 /workspace/src/ 目录，搭建 1:1 开发环境。
-    跳过 node_modules / .git / __pycache__ / .next 等无关目录。
-    """
-    skip_patterns = [
-        ".git", "__pycache__", "node_modules", ".next", ".venv",
-        ".env", ".env.*", "*.pem", "*.key",
-        ".eggs", "*.pyc", "*.pyo", ".DS_Store", ".docker",
-        "*.png", "*.jpg", "*.jpeg", "*.gif",  # 生成物不传
-    ]
-
-    def _should_skip(rel_path: str) -> bool:
-        for pattern in skip_patterns:
-            if fnmatch.fnmatch(rel_path, pattern):
-                return True
-            parts = rel_path.replace("\\", "/").split("/")
-            for part in parts:
-                if fnmatch.fnmatch(part, pattern):
-                    return True
-        return False
-
+    """只发送基础技能和操作手册，不将运行数据、日志或配置拷入用户容器。"""
     remote_dir = "/workspace/src"
     try:
         sandbox.execute(f"mkdir -p '{remote_dir}'")
 
         tar_stream = io.BytesIO()
         with tarfile.open(fileobj=tar_stream, mode="w:gz") as tar:
-            for file_path in sorted(PROJECT_ROOT.rglob("*")):
-                if not file_path.is_file():
+            files = [PROJECT_ROOT / "src/agent/prompts/AGENTS.md"]
+            files.extend((PROJECT_ROOT / "skills").rglob("*"))
+            for file_path in files:
+                if not file_path.is_file() or file_path.is_symlink():
                     continue
-                rel = str(file_path.relative_to(PROJECT_ROOT)).replace("\\", "/")
-                if _should_skip(rel):
+                rel = file_path.relative_to(PROJECT_ROOT)
+                if any(part.startswith(".") for part in rel.parts):
                     continue
-                tar.add(str(file_path), arcname=rel)
+                if file_path.resolve() != file_path.absolute():
+                    continue
+                tar.add(str(file_path), arcname=rel.as_posix())
 
         tar_stream.seek(0)
         data = tar_stream.read()
