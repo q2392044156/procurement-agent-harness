@@ -1,7 +1,6 @@
 """知识库 MCP 工具：检索、取文档、引用。"""
 import asyncio
 import json
-import os
 
 import httpx
 from fastmcp import FastMCP
@@ -12,13 +11,13 @@ from src.kb.retriever import visible_documents
 
 
 def _current_user_id() -> str:
-    try:
-        from fastmcp.server.dependencies import get_http_headers
+    from fastmcp.server.dependencies import get_http_headers
 
-        headers = {str(k).lower(): str(v) for k, v in (get_http_headers() or {}).items()}
-        return headers.get("x-user-id") or os.getenv("KB_DEFAULT_USER_ID", "1")
-    except Exception:
-        return os.getenv("KB_DEFAULT_USER_ID", "1")
+    headers = {str(k).lower(): str(v) for k, v in (get_http_headers() or {}).items()}
+    user = headers.get("x-user-id")
+    if not user:
+        raise PermissionError("缺少知识库请求用户")
+    return user
 
 
 def _internal_headers(user_id: str) -> dict:

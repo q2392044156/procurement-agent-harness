@@ -53,9 +53,9 @@ def chat(message: str, thread_id: str) -> list[tuple[str, dict]]:
     })
 
 
-def approve(thread_id: str) -> list[tuple[str, dict]]:
+def approve(thread_id: str, pending: dict) -> list[tuple[str, dict]]:
     return stream(f"/api/chat/{thread_id}/resume", {
-        "resume": {"decisions": [{"type": "approve"}]},
+        "user_id": "1", "resume": {"interrupt_id": pending["interrupt_id"], "decisions": [{"type": "approve"}]},
     })
 
 
@@ -99,7 +99,7 @@ def main() -> int:
     rounds = 0
     while interrupts and rounds < 4:
         rounds += 1
-        events = approve(thread)
+        events = approve(thread, interrupts[0])
         interrupts = [data for kind, data in events if kind == "interrupt"]
         print(f"resume round {rounds}: interrupts={len(interrupts)}")
 
@@ -124,7 +124,7 @@ def main() -> int:
     if not [data for kind, data in events if kind == "interrupt"]:
         print("FAIL: reject case got no interrupt")
         return 1
-    stream(f"/api/chat/{reject_thread}/resume", {"resume": {"decisions": [{"type": "reject"}]}})
+    stream(f"/api/chat/{reject_thread}/resume", {"user_id": "1", "resume": {"interrupt_id": next(d["interrupt_id"] for k,d in events if k == "interrupt"), "decisions": [{"type": "reject"}]}})
     rejected = find_requisitions(reject_purpose)
     print("rejected request should not exist:", len(rejected))
     if rejected:

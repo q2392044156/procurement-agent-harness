@@ -40,6 +40,8 @@ class ChatRequest(BaseModel):
 
 class ResumeRequest(BaseModel):
     """中断恢复请求模型"""
+    user_id: str = Field(min_length=1)
+    username: str = "用户"
     resume: dict = Field(..., description="恢复数据，格式取决于中断类型")
 
 

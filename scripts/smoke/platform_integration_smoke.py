@@ -136,7 +136,7 @@ def main() -> int:
     rounds = 0
     while pending and rounds < 4:
         rounds += 1
-        events = stream(approve_thread, resume={"decisions": [{"type": "approve"}]}, token=token)
+        events = stream(approve_thread, resume={"interrupt_id": pending[0]["interrupt_id"], "decisions": [{"type": "approve"}]}, token=token)
         pending = interrupts_of(events)
     check("HITL：批准后流结束", rounds > 0 and not pending, f"resume rounds={rounds}")
 
@@ -153,7 +153,7 @@ def main() -> int:
     )
     events = stream(reject_thread, reject_msg, token=token)
     check("HITL：拒绝用例也先中断", bool(interrupts_of(events)))
-    stream(reject_thread, resume={"decisions": [{"type": "reject"}]}, token=token)
+    stream(reject_thread, resume={"interrupt_id": interrupts_of(events)[0]["interrupt_id"], "decisions": [{"type": "reject"}]}, token=token)
     rejected_rows = find_requisitions(reject_purpose, user_id)
     check("HITL：拒绝后平台侧不产生单据", not rejected_rows,
           f"found={len(rejected_rows)}")

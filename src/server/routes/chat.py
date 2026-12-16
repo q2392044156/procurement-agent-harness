@@ -15,7 +15,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from langgraph.types import Command
+from src.server.interrupts import pending_request, validated_resume
 
 from src.server.sessions import agent_loader
 from src.core.contracts import ChatRequest, ResumeRequest
@@ -89,20 +89,6 @@ async def stream_chat_response(
     session = await agent_loader.get_session(user_id, username)
     config = agent_loader.create_config(thread_id, user_id)
 
-    # 加载已有消息（恢复场景）或初始化
-    if resume_data:
-        display_messages = await agent_loader.get_display_messages(thread_id)
-        current_input = Command(resume=resume_data)
-    else:
-        display_messages = await agent_loader.get_display_messages(thread_id)
-        display_messages.append({
-            "id": str(uuid.uuid4()),
-            "role": "user",
-            "content": message,
-            "timestamp": datetime.now().isoformat(),
-        })
-        current_input = {"messages": [{"role": "user", "content": message}]}
-
     # 当前助手消息累积缓冲
     assistant_content = ""
     tool_calls_buffer = []
@@ -129,6 +115,18 @@ async def stream_chat_response(
     trace_status = "ok"
 
     try:
+        if await agent_loader.get_conversation_user_id(thread_id) != user_id:
+            raise ValueError("会话已失效")
+        snapshot = await session.agent.aget_state(config)
+        display_messages = await agent_loader.get_display_messages(thread_id)
+        if resume_data is not None:
+            current_input = validated_resume(snapshot, resume_data)
+        else:
+            if pending_request(snapshot):
+                raise ValueError("请先处理待确认的操作")
+            display_messages.append({"id": str(uuid.uuid4()), "role": "user",
+                                     "content": message, "timestamp": datetime.now().isoformat()})
+            current_input = {"messages": [{"role": "user", "content": message}]}
         # 发射“深度思考”事件（前端展示思考动画）
         yield sse_event("thinking", {"status": "start"})
 
@@ -189,55 +187,9 @@ async def stream_chat_response(
                     # LangGraph v1.2 的 values 流用 __interrupt__ 返回中断，
                     # 旧代码只看 interrupts，导致 HITL 被静默吞掉。
                     pending_interrupts = chunk.get("interrupts") or chunk.get("__interrupt__")
-                    if pending_interrupts:
+                    if pending_interrupts and not namespace:
                         trace_context.mark_interrupt()
                         trace_status = "interrupted"
-                        for interrupt_item in pending_interrupts:
-                            interrupt_value = (
-                                interrupt_item.value
-                                if hasattr(interrupt_item, "value")
-                                else interrupt_item
-                            )
-                            if isinstance(interrupt_value, dict):
-                                # 判断中断类型
-                                if interrupt_value.get("type") == "order_info_request":
-                                    yield sse_event("interrupt", {
-                                        "interrupt_type": "order_info_supplement",
-                                        "missing_fields": interrupt_value.get("missing_fields", []),
-                                        "message": interrupt_value.get("message", ""),
-                                        "extracted_data": interrupt_value.get("current_data", {}),
-                                    })
-                                elif "action_requests" in interrupt_value:
-                                    actions = interrupt_value.get("action_requests") or []
-                                    first = actions[0] if actions else {}
-                                    yield sse_event("interrupt", {
-                                        "interrupt_type": "hitl_approval",
-                                        "tool_name": first.get("name", ""),
-                                        "tool_args": first.get("args", {}),
-                                        "order_data": first.get("args", {}),
-                                    })
-                                else:
-                                    # 通用中断（interrupt_on 触发的审批）
-                                    yield sse_event("interrupt", {
-                                        "interrupt_type": "hitl_approval",
-                                        "tool_name": interrupt_value.get("tool_name", ""),
-                                        "tool_args": interrupt_value.get("tool_args", interrupt_value),
-                                        "order_data": interrupt_value.get("tool_args", interrupt_value),
-                                    })
-
-                        # 保存当前累积的消息
-                        if assistant_content:
-                            display_messages.append({
-                                "id": str(uuid.uuid4()),
-                                "role": "assistant",
-                                "content": assistant_content,
-                                "toolCalls": tool_calls_buffer,
-                                "timestamp": datetime.now().isoformat(),
-                            })
-                        await agent_loader.save_display_messages(thread_id, display_messages)
-                        await agent_loader.save_harness_trace(thread_id, harness_trace)
-                        yield sse_event("done", {"thread_id": thread_id, "interrupted": True})
-                        return
                 continue
 
             # ===== Custom 流处理（评审器等中间件的结构化事件）=====
@@ -383,6 +335,15 @@ async def stream_chat_response(
                             source = "order"
                     yield sse_event("token", {"content": visible_text, "source": source})
 
+        # Consume the graph through checkpoint persistence before exposing an approval.
+        pending = pending_request(await session.agent.aget_state(config))
+        if pending:
+            await agent_loader.save_display_messages(thread_id, display_messages)
+            await agent_loader.save_harness_trace(thread_id, harness_trace)
+            yield sse_event("interrupt", pending)
+            yield sse_event("done", {"thread_id": thread_id, "interrupted": True})
+            return
+
         # ===== 流正常结束：强制引用/拒答兜底 =====
         if assistant_content and kb_searched:
             from src.kb.grounding import enforce
@@ -441,7 +402,8 @@ async def chat_stream(request: ChatRequest):
 
     # 在流开始时就记录归属，确保在中断后 resume 能找到同一个用户沙箱。
     title = request.message[:20] + "..." if len(request.message) > 20 else request.message
-    await agent_loader.save_conversation(thread_id, request.user_id, title)
+    if not await agent_loader.claim_conversation(thread_id, request.user_id, title):
+        raise HTTPException(403, "会话不可用")
 
     return StreamingResponse(
         stream_chat_response(
@@ -464,13 +426,16 @@ async def chat_stream(request: ChatRequest):
 async def chat_resume(thread_id: str, request: ResumeRequest):
     """中断恢复端点"""
     await agent_loader.initialize()
-    user_id = await agent_loader.get_conversation_user_id(thread_id) or "default_user"
+    user_id = request.user_id
+    if await agent_loader.get_conversation_user_id(thread_id) != user_id:
+        raise HTTPException(404, "会话不存在")
 
     return StreamingResponse(
         stream_chat_response(
             message="",
             thread_id=thread_id,
             user_id=user_id,
+            username=request.username,
             resume_data=request.resume,
         ),
         media_type="text/event-stream",
@@ -484,22 +449,16 @@ async def chat_resume(thread_id: str, request: ResumeRequest):
 
 
 @router.get("/{thread_id}/state")
-async def chat_state(thread_id: str):
-    """获取 Agent 状态（是否处于中断中）"""
-    await agent_loader.initialize()
-    user_id = await agent_loader.get_conversation_user_id(thread_id) or "default_user"
-    session = await agent_loader.get_session(user_id)
-    config = agent_loader.create_config(thread_id, user_id)
-    try:
-        state = await session.agent.aget_state(config)
-        is_interrupted = bool(state.next) if state else False
-        return {"thread_id": thread_id, "interrupted": is_interrupted}
-    except Exception:
-        return {"thread_id": thread_id, "interrupted": False}
+async def chat_state(thread_id: str, user_id: str):
+    if await agent_loader.get_conversation_user_id(thread_id) != user_id:
+        raise HTTPException(404, "会话不存在")
+    pending = await agent_loader.pending(thread_id, user_id)
+    return {"thread_id": thread_id, "interrupted": bool(pending), "interrupt": pending}
 
 
 @router.get("/{thread_id}/history")
-async def chat_history(thread_id: str):
-    """获取对话消息历史"""
+async def chat_history(thread_id: str, user_id: str):
+    if await agent_loader.get_conversation_user_id(thread_id) != user_id:
+        raise HTTPException(404, "会话不存在")
     messages = await agent_loader.get_display_messages(thread_id)
     return {"thread_id": thread_id, "messages": messages}

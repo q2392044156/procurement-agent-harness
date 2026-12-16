@@ -88,10 +88,10 @@ def chat(user_id: str, message: str) -> dict:
     }
 
 
-def resume_reject(thread: str, user_id: str = "2") -> dict:
+def resume_reject(thread: str, key: str, user_id: str = "2") -> dict:
     with httpx.stream("POST", f"{AGENT}/api/chat/{thread}/resume",
                       headers=agent_headers(user_id),
-                      json={"resume": {"decisions": [{"type": "reject"}]}}, timeout=180) as response:
+                      json={"user_id": user_id, "resume": {"interrupt_id": key, "decisions": [{"type": "reject"}]}}, timeout=180) as response:
         response.raise_for_status()
         tokens, errors = [], []
         event = None
@@ -286,7 +286,7 @@ def main() -> int:
                      "明细：物资ID=1，数量1，预估单价9800。请执行 requisition_create。".replace("{purpose}", purpose))
     has_interrupt = any(item.get("tool_name") == "requisition_create" for item in hitl["interrupts"])
     if has_interrupt:
-        resume_reject(hitl["thread"], "1")
+        resume_reject(hitl["thread"], hitl["interrupts"][0]["interrupt_id"], "1")
     rows = httpx.get(f"{PLATFORM}/api/v1/requisitions", params={"size": 300},
                      headers=admin_headers(), timeout=30).json().get("data") or {}
     records = rows.get("records") if isinstance(rows, dict) else rows
