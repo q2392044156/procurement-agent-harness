@@ -18,7 +18,7 @@ USAGE_FILE = Path(os.getenv("MODEL_USAGE_FILE", str(ROOT / "logs" / "model_usage
 try:
     import tiktoken
 
-    _ENCODER = tiktoken.get_encoding("cl100k_base")
+    _ENCODER = None if os.getenv("HF_HUB_OFFLINE") == "1" else tiktoken.get_encoding("cl100k_base")
 except Exception:  # noqa: BLE001
     _ENCODER = None
 
