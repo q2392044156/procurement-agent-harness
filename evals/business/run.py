@@ -79,7 +79,6 @@ async def one(case):
             return create_deep_agent(**kw)
         manager=SimpleNamespace(get_sandbox=lambda *a: (_ for _ in ()).throw(RuntimeError('evaluation uses state-only sandbox')))
         stack.enter_context(patch.dict('sys.modules',{'src.sandbox.manager':SimpleNamespace(sandbox_manager=manager)}))
-        stack.enter_context(patch.object(main,'LocalShellBackend',lambda **kw:StateBackend()))
         stack.enter_context(patch.object(main,'create_deep_agent',safe_builder))
         stack.enter_context(patch('src.agent.tools.mcp_loader.load_mcp_tools_sync',return_value=registry.tools))
         stack.enter_context(patch.object(main,'get_llm',lambda **kw:get_llm(**{**kw,'timeout':60,'max_retries':0})))
