@@ -25,7 +25,7 @@ def stream(path: str, body: dict, timeout: float = 240) -> list[tuple[str, dict]
     events: list[tuple[str, dict]] = []
     event = None
     with httpx.stream(
-        "POST", BASE + path, json=body, headers={"X-Internal-Token": TOKEN}, timeout=timeout
+        "POST", BASE + path, json=body, headers={"X-Internal-Token": TOKEN, "X-User-Id": body["user_id"]}, timeout=timeout
     ) as response:
         response.raise_for_status()
         for line in response.iter_lines():

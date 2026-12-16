@@ -1,7 +1,7 @@
 """Chat transport and SSE encoding."""
 from contextlib import aclosing
 import json
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 
 from src.core.contracts import ChatRequest, ResumeRequest
@@ -20,8 +20,10 @@ async def stream_chat_response(**kwargs):
 
 
 @router.post("/stream")
-async def chat_stream(request: ChatRequest):
+async def chat_stream(request: ChatRequest, principal: str = Header(alias="X-User-Id")):
     """SSE 流式对话端点"""
+    if not principal.strip() or request.user_id != principal:
+        raise HTTPException(403, "会话身份不一致")
     await agent_loader.initialize()
 
     thread_id = request.thread_id or agent_loader.generate_thread_id()
@@ -52,8 +54,10 @@ async def chat_stream(request: ChatRequest):
 
 
 @router.post("/{thread_id}/resume")
-async def chat_resume(thread_id: str, request: ResumeRequest):
+async def chat_resume(thread_id: str, request: ResumeRequest, principal: str = Header(alias="X-User-Id")):
     """中断恢复端点"""
+    if not principal.strip() or request.user_id != principal:
+        raise HTTPException(403, "会话身份不一致")
     await agent_loader.initialize()
     user_id = request.user_id
     if await conversations.get_conversation_user_id(thread_id) != user_id:
@@ -78,7 +82,7 @@ async def chat_resume(thread_id: str, request: ResumeRequest):
 
 
 @router.get("/{thread_id}/state")
-async def chat_state(thread_id: str, user_id: str):
+async def chat_state(thread_id: str, user_id: str = Header(alias="X-User-Id")):
     if await conversations.get_conversation_user_id(thread_id) != user_id:
         raise HTTPException(404, "会话不存在")
     pending = await agent_loader.pending(thread_id, user_id)
@@ -86,7 +90,7 @@ async def chat_state(thread_id: str, user_id: str):
 
 
 @router.get("/{thread_id}/history")
-async def chat_history(thread_id: str, user_id: str):
+async def chat_history(thread_id: str, user_id: str = Header(alias="X-User-Id")):
     if await conversations.get_conversation_user_id(thread_id) != user_id:
         raise HTTPException(404, "会话不存在")
     messages = await conversations.get_display_messages(thread_id)

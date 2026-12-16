@@ -41,7 +41,7 @@ def test_resume_rejects_different_user_or_missing_thread(monkeypatch):
         monkeypatch.setattr(chat.agent_loader, "initialize", AsyncMock())
         monkeypatch.setattr(chat.conversations, "get_conversation_user_id", AsyncMock(return_value=owner))
         with pytest.raises(HTTPException) as error:
-            asyncio.run(chat.chat_resume("t", ResumeRequest(user_id="7", resume={})))
+            asyncio.run(chat.chat_resume("t", ResumeRequest(user_id="7", resume={}), "7"))
         assert error.value.status_code == 404
 
 

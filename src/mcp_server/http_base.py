@@ -5,6 +5,7 @@ httpx AsyncClient 单例（连接池、超时），封装 GET/POST/PUT/PATCH/DEL
 错误统一为：
 {"code":<status>, "message":..., "data":..., "errorType":..., "retryable":bool}
 """
+import hmac
 import os
 from typing import Optional
 
@@ -26,6 +27,19 @@ _ERROR_TYPES = {
     504: "timeout",
 }
 _RETRYABLE = {429, 500, 502, 503, 504}
+
+
+def authenticated_headers() -> dict:
+    from fastmcp.server.dependencies import get_http_headers
+
+    incoming = {k.lower(): v for k, v in (get_http_headers() or {}).items()}
+    expected = os.getenv("AGENT_INTERNAL_TOKEN", "").strip()
+    token = incoming.get("x-internal-token", "")
+    user_id = incoming.get("x-user-id", "").strip()
+    if not expected or not hmac.compare_digest(expected, token) or not user_id:
+        raise PermissionError("缺少有效的内部请求身份")
+    return {"X-Internal-Token": token, "X-User-Id": user_id,
+            "X-Request-Id": incoming.get("x-request-id", "")}
 
 
 class ERPHttpClient:
@@ -97,19 +111,7 @@ class ERPHttpClient:
 
     def _forward_headers(self) -> dict:
         """将 Agent 建立 MCP 会话时携带的内部身份继续传给 Spring。"""
-        incoming = {}
-        try:
-            from fastmcp.server.dependencies import get_http_headers
-
-            incoming = get_http_headers() or {}
-        except Exception:
-            pass
-        lower = {str(k).lower(): str(v) for k, v in incoming.items()}
-        return {
-            "X-Internal-Token": lower.get("x-internal-token", os.getenv("AGENT_INTERNAL_TOKEN", "")),
-            "X-User-Id": lower.get("x-user-id", ""),
-            "X-Request-Id": lower.get("x-request-id", ""),
-        }
+        return authenticated_headers()
 
     def _handle_response(self, response: httpx.Response) -> dict:
         try:

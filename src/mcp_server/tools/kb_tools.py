@@ -5,23 +5,10 @@ import json
 import httpx
 from fastmcp import FastMCP
 
-from src.kb.config import ERP_BASE_URL, INTERNAL_TOKEN
+from src.kb.config import ERP_BASE_URL
+from src.mcp_server.http_base import authenticated_headers
 from src.kb.retriever import search as kb_search_sync
 from src.kb.retriever import visible_documents
-
-
-def _current_user_id() -> str:
-    from fastmcp.server.dependencies import get_http_headers
-
-    headers = {str(k).lower(): str(v) for k, v in (get_http_headers() or {}).items()}
-    user = headers.get("x-user-id")
-    if not user:
-        raise PermissionError("缺少知识库请求用户")
-    return user
-
-
-def _internal_headers(user_id: str) -> dict:
-    return {"X-Internal-Token": INTERNAL_TOKEN, "X-User-Id": user_id}
 
 
 def register_kb_tools(mcp: FastMCP):
@@ -38,7 +25,7 @@ def register_kb_tools(mcp: FastMCP):
         Returns:
             JSON：results 中每项含 title、page、score、citation、text；无依据时 results 为空
         """
-        user_id = _current_user_id()
+        user_id = authenticated_headers()["X-User-Id"]
         result = await asyncio.to_thread(kb_search_sync, query, user_id, top_k)
         return json.dumps(result, ensure_ascii=False, indent=2)
 
@@ -52,10 +39,9 @@ def register_kb_tools(mcp: FastMCP):
         Returns:
             JSON：fileName、downloadUrl、expiresIn
         """
-        user_id = _current_user_id()
         response = httpx.get(
             f"{ERP_BASE_URL}/api/kb/documents/{id}/content",
-            headers=_internal_headers(user_id),
+            headers=authenticated_headers(),
             timeout=30,
         )
         try:
@@ -75,7 +61,7 @@ def register_kb_tools(mcp: FastMCP):
         Returns:
             JSON：citation（如“《内部采购管理制度》第3页”）
         """
-        user_id = _current_user_id()
+        user_id = authenticated_headers()["X-User-Id"]
         documents = await asyncio.to_thread(visible_documents, user_id)
         match = next((row for row in documents if int(row["id"]) == int(doc_id)), None)
         if not match:

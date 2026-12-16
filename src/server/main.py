@@ -134,8 +134,8 @@ async def require_internal_token(request: Request, call_next):
     """下载也必须从带内部令牌的平台代理访问。"""
     expected = os.getenv("AGENT_INTERNAL_TOKEN", "").strip()
     path = request.url.path
-    if path.startswith("/api/download/") and not expected:
-        return JSONResponse(status_code=503, content={"detail": "下载服务未配置"})
+    if path.startswith("/api/") and not expected:
+        return JSONResponse(status_code=503, content={"detail": "内部令牌未配置"})
     if expected and path.startswith("/api/"):
         supplied = request.headers.get("X-Internal-Token", "")
         if not hmac.compare_digest(expected, supplied):
