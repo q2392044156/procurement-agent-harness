@@ -29,11 +29,11 @@ def validate(answer: str, chunks: list[dict]) -> dict:
 
 
 def enforce(answer: str, citations: list[str], empty: bool) -> str:
-    """在流式答案末尾补齐引用或拒答声明。"""
-    if not answer:
-        return answer
-    if empty:
-        return answer if REFUSAL in answer else f"{answer}\n\n{REFUSAL}"
+    """无证据或引用越界时拒答，不发布原稿。"""
+    if empty or not citations or not answer:
+        return REFUSAL
+    if set(extract_citations(answer)) - set(citations):
+        return "引用未通过核验，请重新检索知识库。"
     if citations and not extract_citations(answer):
         unique = list(dict.fromkeys(citations))[:5]
         return f"{answer}\n\n依据：" + "；".join(unique)

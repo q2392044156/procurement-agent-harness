@@ -3,7 +3,7 @@ import unittest
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, SystemMessage, ToolMessage
 
-from src.server.routes.chat import _is_internal_tool, visible_text_content
+from src.runtime.events import _is_internal_tool, visible_text_content
 
 
 class VisibleTextTests(unittest.TestCase):
