@@ -6,13 +6,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src.infrastructure import artifacts
-from src.server.main import app, agent_loader
+from src.server.main import app, conversations
 
 
 @pytest.fixture
 def files(monkeypatch):
     monkeypatch.setenv("AGENT_INTERNAL_TOKEN", "test-token")
-    monkeypatch.setattr(agent_loader, "get_conversation_user_id", AsyncMock(return_value="7"))
+    monkeypatch.setattr(conversations, "get_conversation_user_id", AsyncMock(return_value="7"))
     with TemporaryDirectory(dir=Path.cwd()) as root:
         monkeypatch.setattr(artifacts, "ROOT", Path(root))
         yield TestClient(app), {"X-User-Id": "7", "X-Internal-Token": "test-token"}
@@ -29,7 +29,7 @@ def test_chinese_and_same_names(files):
     assert response.content == b"A"
     assert response.headers["content-type"] == "image/png"
     assert "filename*=UTF-8" in response.headers["content-disposition"]
-    agent_loader.get_conversation_user_id.return_value = None
+    conversations.get_conversation_user_id.return_value = None
     assert client.get(path, headers=headers).status_code == 404
 
 

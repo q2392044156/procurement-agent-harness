@@ -46,7 +46,7 @@ def test_stream_publishes_only_final_root_answer(monkeypatch):
     monkeypatch.setattr(runner, "finish_trace", lambda *_: None)
 
     async def run():
-        return [event async for event in runner.AgentRunner(loader).run("question","thread","7")]
+        return [event async for event in runner.AgentRunner(loader, loader).run("question","thread","7")]
     events = asyncio.run(run())
     assert [d["content"] for k,d in events if k=="token"] == ["final"], events
     assert loader.save_display_messages.await_args.args[1][-1]["content"] == "final"

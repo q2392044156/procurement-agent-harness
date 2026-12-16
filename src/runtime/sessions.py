@@ -1,7 +1,4 @@
-"""
-AgentLoader 单例
-持有 agent 实例、MongoDB 连接、create_config、save/get_display_messages
-"""
+"""User sessions and graph lifecycle, independent of the HTTP transport."""
 import asyncio
 import uuid
 import time
@@ -11,13 +8,10 @@ from src.core.env import get_env_int
 from src.agent.tools.mcp_loader import invalidate_cache, tools_available
 from src.sandbox.holder import set_sandbox, get_sandbox
 from dataclasses import dataclass
-from pymongo.errors import DuplicateKeyError
-from typing import Any, Optional
-from datetime import datetime
+from typing import Any
 
 from src.core.logging import web_logger
 from src.core.contracts import ProcurementContext
-from src.server.settings import get_db
 
 
 @dataclass
@@ -64,7 +58,7 @@ class AgentLoader:
         try:
             from langgraph.checkpoint.mongodb import MongoDBSaver
             from src.infrastructure.mongo_store import MongoDBStore
-            from src.server.settings import MONGODB_URI, MONGODB_DB_NAME
+            from src.core.settings import MONGODB_URI, MONGODB_DB_NAME
 
             # 生产级存储：MongoDB 持久化
             from pymongo import MongoClient
@@ -171,86 +165,10 @@ class AgentLoader:
         """生成新的会话线程ID"""
         return str(uuid.uuid4())
 
-    async def save_display_messages(self, thread_id: str, messages: list):
-        """保存前端展示消息到 MongoDB"""
-        db = get_db()
-        await db.display_messages.update_one(
-            {"thread_id": thread_id},
-            {"$set": {"messages": messages, "updated_at": datetime.now().isoformat()}},
-            upsert=True,
-        )
-
-    async def get_display_messages(self, thread_id: str) -> list:
-        """获取前端展示消息"""
-        db = get_db()
-        doc = await db.display_messages.find_one({"thread_id": thread_id})
-        return doc.get("messages", []) if doc else []
-
-    async def claim_conversation(self, thread_id, user_id, title):
-        db = get_db()
-        if not getattr(self, "_indexed", False):
-            await db.conversations.create_index("thread_id", unique=True)
-            self._indexed = True
-        try:
-            await db.conversations.update_one(
-                {"thread_id": thread_id, "user_id": user_id, "deleted": {"$ne": True}},
-                {"$setOnInsert": {"title": title, "created_at": datetime.now().isoformat(),
-                                  "updated_at": datetime.now().isoformat()}}, upsert=True)
-        except DuplicateKeyError:
-            return False
-        return True
-
     async def pending(self, thread_id, user_id):
-        from src.server.interrupts import pending_request
+        from src.runtime.interrupts import pending_request
         async with self.session(user_id) as session:
             return pending_request(await session.agent.aget_state(self.create_config(thread_id, user_id)))
-
-    async def save_conversation(self, thread_id: str, user_id: str, title: str = "新对话"):
-        """保存/更新会话记录"""
-        db = get_db()
-        await db.conversations.update_one(
-            {"thread_id": thread_id, "user_id": user_id, "deleted": {"$ne": True}},
-            {"$set": {"updated_at": datetime.now().isoformat()}},
-        )
-
-    async def get_conversations(self, user_id: str) -> list:
-        """获取用户的会话列表"""
-        db = get_db()
-        cursor = db.conversations.find({"user_id": user_id, "deleted": {"$ne": True}}).sort("updated_at", -1)
-        conversations = []
-        async for doc in cursor:
-            doc["_id"] = str(doc["_id"])
-            conversations.append(doc)
-        return conversations
-
-    async def get_conversation_user_id(self, thread_id: str) -> str | None:
-        """查询会话归属，供 resume/state 选择正确的用户 Agent。"""
-        db = get_db()
-        doc = await db.conversations.find_one({"thread_id": thread_id, "deleted": {"$ne": True}}, {"user_id": 1})
-        return doc.get("user_id") if doc else None
-
-    async def delete_conversation(self, thread_id: str):
-        """删除会话"""
-        db = get_db()
-        # Never reassign an old LangGraph thread to another principal.
-        await db.conversations.update_one({"thread_id": thread_id},
-            {"$set": {"deleted": True}, "$unset": {"title": "", "user_id": ""}})
-        await db.display_messages.delete_one({"thread_id": thread_id})
-        await db.harness_traces.delete_one({"thread_id": thread_id})
-
-    async def save_harness_trace(self, thread_id: str, trace: list):
-        """保存 Harness 阶段流转 trace 到 MongoDB（可观测/审计）
-
-        记录 Planning → Executing → Review → Result 各阶段的流转时间线，
-        以及评审器的结构化判定结果，支持事后审计"哪一步卡住了"。
-        """
-        db = get_db()
-        await db.harness_traces.update_one(
-            {"thread_id": thread_id},
-            {"$set": {"trace": trace, "updated_at": datetime.now().isoformat()}},
-            upsert=True,
-        )
-
 
 # 全局单例
 agent_loader = AgentLoader()

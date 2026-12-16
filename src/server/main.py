@@ -7,7 +7,8 @@ import asyncio
 import hmac
 import time
 from src.infrastructure import artifacts
-from src.server.sessions import agent_loader
+from src.runtime.sessions import agent_loader
+from src.infrastructure.conversations import conversations
 from urllib.parse import quote
 from contextlib import asynccontextmanager, suppress
 
@@ -19,7 +20,7 @@ from pymongo.errors import PyMongoError
 from src.server.routes.chat import router as chat_router
 from src.server.routes.history import router as history_router
 from src.server.routes.observability import router as observability_router
-from src.server.settings import close_mongo_client
+from src.infrastructure.conversations import close_mongo_client
 from src.core.logging import web_logger
 from src.sandbox.manager import sandbox_manager
 from src.core.settings import SANDBOX_MAINTENANCE_INTERVAL_SECONDS
@@ -167,7 +168,7 @@ async def download_file(filename: str, request: Request):
 
     user_id = request.headers.get("X-User-Id", "")
     item = artifacts.resolve(user_id, filename) if user_id and user_id != "default_user" else None
-    if not item or await agent_loader.get_conversation_user_id(item[1]) != user_id:
+    if not item or await conversations.get_conversation_user_id(item[1]) != user_id:
         raise HTTPException(status_code=404, detail="文件不存在或已过期")
     candidate = item[0]
 

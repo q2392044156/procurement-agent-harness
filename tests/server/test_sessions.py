@@ -1,6 +1,6 @@
 import asyncio
 from unittest.mock import Mock
-from src.server.sessions import AgentLoader
+from src.runtime.sessions import AgentLoader
 
 
 def test_serialization_cache_eviction_and_recovery():

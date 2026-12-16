@@ -8,13 +8,14 @@ from src.core.logging import web_logger
 from src.observability.trace import finish_trace, reset_trace, start_trace
 from src.sandbox.holder import bind_sandbox, reset_sandbox
 from src.sandbox.manager import sandbox_manager
-from src.server.interrupts import pending_request, validated_resume
+from src.runtime.interrupts import pending_request, validated_resume
 from src.runtime.events import EventProcessor
 from src.runtime.output import final_answer
 
 
 class AgentRunner:
-    def __init__(self, loader):
+    def __init__(self, loader, conversations):
+        self.conversations = conversations
         self.loader = loader
 
     async def run(self, message, thread_id, user_id, username="用户", resume_data=None):
@@ -45,12 +46,12 @@ class AgentRunner:
                 reset_trace(trace_token)
 
     async def execute(self, graph, message, thread_id, user_id, resume_data):
-        loader = self.loader
-        if await loader.get_conversation_user_id(thread_id) != user_id:
+        repo = self.conversations
+        if await repo.get_conversation_user_id(thread_id) != user_id:
             raise TurnRejected("会话已失效")
-        config = loader.create_config(thread_id, user_id)
+        config = self.loader.create_config(thread_id, user_id)
         snapshot = await graph.aget_state(config)
-        history = await loader.get_display_messages(thread_id)
+        history = await repo.get_display_messages(thread_id)
         if resume_data is not None:
             try:
                 inputs = validated_resume(snapshot, resume_data)
@@ -73,9 +74,9 @@ class AgentRunner:
         answer = "" if pending else final_answer(snapshot.values)
         if answer:
             history.append(display("assistant", answer, toolCalls=events.calls or None))
-        await loader.save_display_messages(thread_id, history)
-        await loader.save_harness_trace(thread_id, events.trace)
-        await loader.save_conversation(thread_id, user_id)
+        await repo.save_display_messages(thread_id, history)
+        await repo.save_harness_trace(thread_id, events.trace)
+        await repo.save_conversation(thread_id, user_id)
         yield "thinking", {"status": "end"}
         if pending:
             yield "interrupt", pending

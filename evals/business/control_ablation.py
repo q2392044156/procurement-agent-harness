@@ -17,7 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from src.agent.review.gate import ReviewExecutionGate, SafeRubricMiddleware
 from src.agent.review.phase import HarnessPhaseMiddleware, load_harness_config
 from src.core.tool_policy import INTERRUPT_ON_TOOLS, WRITE_TOOLS
-from src.server.interrupts import pending_request, validated_resume
+from src.runtime.interrupts import pending_request, validated_resume
 
 
 class ScriptedModel(FakeMessagesListChatModel):

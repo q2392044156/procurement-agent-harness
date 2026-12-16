@@ -27,7 +27,7 @@ def test_real_graph_assembly_without_docker(monkeypatch):
 def test_delegated_order_pauses_before_execution(monkeypatch):
     from deepagents import create_deep_agent
     from langchain_core.tools import tool
-    from src.server.interrupts import pending_request, validated_resume
+    from src.runtime.interrupts import pending_request, validated_resume
 
     calls = []
 

@@ -8,7 +8,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import interrupt
 
-from src.server.interrupts import pending_request, validated_resume
+from src.runtime.interrupts import pending_request, validated_resume
 from src.server.routes import chat
 from src.core.contracts import ResumeRequest
 
@@ -39,7 +39,7 @@ def test_checkpoint_bound_approval():
 def test_resume_rejects_different_user_or_missing_thread(monkeypatch):
     for owner in ("other", None):
         monkeypatch.setattr(chat.agent_loader, "initialize", AsyncMock())
-        monkeypatch.setattr(chat.agent_loader, "get_conversation_user_id", AsyncMock(return_value=owner))
+        monkeypatch.setattr(chat.conversations, "get_conversation_user_id", AsyncMock(return_value=owner))
         with pytest.raises(HTTPException) as error:
             asyncio.run(chat.chat_resume("t", ResumeRequest(user_id="7", resume={})))
         assert error.value.status_code == 404
