@@ -1,0 +1,72 @@
+{"batch": ["order_create"], "decisions": ["approve"], "failed": [], "calls": [["POST", "/api/orders/create", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}]]}
+{"batch": ["order_create"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["order_create", "part_create"], "decisions": ["approve", "reject"], "failed": [], "calls": [["POST", "/api/orders/create", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}]]}
+{"batch": ["order_create", "part_create"], "decisions": ["reject", "approve"], "failed": [], "calls": [["POST", "/api/parts/create", {"partCode": "T-900", "name": "油封", "purchasePrice": 3.75}]]}
+{"batch": ["order_create", "part_create"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["order_create", "part_create"], "decisions": ["approve", "approve"], "failed": [], "calls": [["POST", "/api/orders/create", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}], ["POST", "/api/parts/create", {"partCode": "T-900", "name": "油封", "purchasePrice": 3.75}]]}
+{"batch": ["order_update"], "decisions": ["approve"], "failed": [], "calls": [["PUT", "/api/orders/update/73", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}]]}
+{"batch": ["order_update"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["order_update", "requisition_create"], "decisions": ["approve", "reject"], "failed": [], "calls": [["PUT", "/api/orders/update/73", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}]]}
+{"batch": ["order_update", "requisition_create"], "decisions": ["reject", "approve"], "failed": [], "calls": [["POST", "/api/requisitions", {"requiredDate": "2030-01-03", "purpose": "检修", "items": [{"materialId": 405, "quantity": 3, "estimatedUnitPrice": 4.75}]}]]}
+{"batch": ["order_update", "requisition_create"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["order_update", "requisition_create"], "decisions": ["approve", "approve"], "failed": [], "calls": [["PUT", "/api/orders/update/73", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}], ["POST", "/api/requisitions", {"requiredDate": "2030-01-03", "purpose": "检修", "items": [{"materialId": 405, "quantity": 3, "estimatedUnitPrice": 4.75}]}]]}
+{"batch": ["order_submit"], "decisions": ["approve"], "failed": [], "calls": [["PATCH", "/api/orders/update-status/73", {"status": "1"}]]}
+{"batch": ["order_submit"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["order_submit", "requisition_submit"], "decisions": ["approve", "reject"], "failed": [], "calls": [["PATCH", "/api/orders/update-status/73", {"status": "1"}]]}
+{"batch": ["order_submit", "requisition_submit"], "decisions": ["reject", "approve"], "failed": [], "calls": [["POST", "/api/requisitions/82/submit", null]]}
+{"batch": ["order_submit", "requisition_submit"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["order_submit", "requisition_submit"], "decisions": ["approve", "approve"], "failed": [], "calls": [["PATCH", "/api/orders/update-status/73", {"status": "1"}], ["POST", "/api/requisitions/82/submit", null]]}
+{"batch": ["order_close"], "decisions": ["approve"], "failed": [], "calls": [["PATCH", "/api/orders/update-status/75", {"status": "4"}]]}
+{"batch": ["order_close"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["order_close", "requisition_cancel"], "decisions": ["approve", "reject"], "failed": [], "calls": [["PATCH", "/api/orders/update-status/75", {"status": "4"}]]}
+{"batch": ["order_close", "requisition_cancel"], "decisions": ["reject", "approve"], "failed": [], "calls": [["POST", "/api/requisitions/83/cancel", {"reason": "重复申请"}]]}
+{"batch": ["order_close", "requisition_cancel"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["order_close", "requisition_cancel"], "decisions": ["approve", "approve"], "failed": [], "calls": [["PATCH", "/api/orders/update-status/75", {"status": "4"}], ["POST", "/api/requisitions/83/cancel", {"reason": "重复申请"}]]}
+{"batch": ["order_cancel"], "decisions": ["approve"], "failed": [], "calls": [["POST", "/api/orders/76/cancel", {"reason": "合并需求"}]]}
+{"batch": ["order_cancel"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["order_cancel", "requisition_convert"], "decisions": ["approve", "reject"], "failed": [], "calls": [["POST", "/api/orders/76/cancel", {"reason": "合并需求"}]]}
+{"batch": ["order_cancel", "requisition_convert"], "decisions": ["reject", "approve"], "failed": [], "calls": [["POST", "/api/requisitions/84/convert", {"supplierId": 802, "deliveryDate": "2030-01-07", "taxRate": 0.13, "terms": null}]]}
+{"batch": ["order_cancel", "requisition_convert"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["order_cancel", "requisition_convert"], "decisions": ["approve", "approve"], "failed": [], "calls": [["POST", "/api/orders/76/cancel", {"reason": "合并需求"}], ["POST", "/api/requisitions/84/convert", {"supplierId": 802, "deliveryDate": "2030-01-07", "taxRate": 0.13, "terms": null}]]}
+{"batch": ["part_create"], "decisions": ["approve"], "failed": [], "calls": [["POST", "/api/parts/create", {"partCode": "T-900", "name": "油封", "purchasePrice": 3.75}]]}
+{"batch": ["part_create"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["part_create", "supplier_create"], "decisions": ["approve", "reject"], "failed": [], "calls": [["POST", "/api/parts/create", {"partCode": "T-900", "name": "油封", "purchasePrice": 3.75}]]}
+{"batch": ["part_create", "supplier_create"], "decisions": ["reject", "approve"], "failed": [], "calls": [["POST", "/api/suppliers/create", {"supplierCode": "G-88", "name": "新供方", "status": 1}]]}
+{"batch": ["part_create", "supplier_create"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["part_create", "supplier_create"], "decisions": ["approve", "approve"], "failed": [], "calls": [["POST", "/api/parts/create", {"partCode": "T-900", "name": "油封", "purchasePrice": 3.75}], ["POST", "/api/suppliers/create", {"supplierCode": "G-88", "name": "新供方", "status": 1}]]}
+{"batch": ["requisition_create"], "decisions": ["approve"], "failed": [], "calls": [["POST", "/api/requisitions", {"requiredDate": "2030-01-03", "purpose": "检修", "items": [{"materialId": 405, "quantity": 3, "estimatedUnitPrice": 4.75}]}]]}
+{"batch": ["requisition_create"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["requisition_create", "supplier_update_status"], "decisions": ["approve", "reject"], "failed": [], "calls": [["POST", "/api/requisitions", {"requiredDate": "2030-01-03", "purpose": "检修", "items": [{"materialId": 405, "quantity": 3, "estimatedUnitPrice": 4.75}]}]]}
+{"batch": ["requisition_create", "supplier_update_status"], "decisions": ["reject", "approve"], "failed": [], "calls": [["PATCH", "/api/suppliers/update-status/804", {"status": 0}]]}
+{"batch": ["requisition_create", "supplier_update_status"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["requisition_create", "supplier_update_status"], "decisions": ["approve", "approve"], "failed": [], "calls": [["POST", "/api/requisitions", {"requiredDate": "2030-01-03", "purpose": "检修", "items": [{"materialId": 405, "quantity": 3, "estimatedUnitPrice": 4.75}]}], ["PATCH", "/api/suppliers/update-status/804", {"status": 0}]]}
+{"batch": ["requisition_submit"], "decisions": ["approve"], "failed": [], "calls": [["POST", "/api/requisitions/82/submit", null]]}
+{"batch": ["requisition_submit"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["requisition_submit", "order_create"], "decisions": ["approve", "reject"], "failed": [], "calls": [["POST", "/api/requisitions/82/submit", null]]}
+{"batch": ["requisition_submit", "order_create"], "decisions": ["reject", "approve"], "failed": [], "calls": [["POST", "/api/orders/create", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}]]}
+{"batch": ["requisition_submit", "order_create"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["requisition_submit", "order_create"], "decisions": ["approve", "approve"], "failed": [], "calls": [["POST", "/api/requisitions/82/submit", null], ["POST", "/api/orders/create", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}]]}
+{"batch": ["requisition_cancel"], "decisions": ["approve"], "failed": [], "calls": [["POST", "/api/requisitions/83/cancel", {"reason": "重复申请"}]]}
+{"batch": ["requisition_cancel"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["requisition_cancel", "order_update"], "decisions": ["approve", "reject"], "failed": [], "calls": [["POST", "/api/requisitions/83/cancel", {"reason": "重复申请"}]]}
+{"batch": ["requisition_cancel", "order_update"], "decisions": ["reject", "approve"], "failed": [], "calls": [["PUT", "/api/orders/update/73", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}]]}
+{"batch": ["requisition_cancel", "order_update"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["requisition_cancel", "order_update"], "decisions": ["approve", "approve"], "failed": [], "calls": [["POST", "/api/requisitions/83/cancel", {"reason": "重复申请"}], ["PUT", "/api/orders/update/73", {"supplierId": 801, "deliveryDate": "2030-01-05", "orderDetail": [{"partId": 401, "quantity": 2, "unitPrice": 12.5}]}]]}
+{"batch": ["requisition_convert"], "decisions": ["approve"], "failed": [], "calls": [["POST", "/api/requisitions/84/convert", {"supplierId": 802, "deliveryDate": "2030-01-07", "taxRate": 0.13, "terms": null}]]}
+{"batch": ["requisition_convert"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["requisition_convert", "order_submit"], "decisions": ["approve", "reject"], "failed": [], "calls": [["POST", "/api/requisitions/84/convert", {"supplierId": 802, "deliveryDate": "2030-01-07", "taxRate": 0.13, "terms": null}]]}
+{"batch": ["requisition_convert", "order_submit"], "decisions": ["reject", "approve"], "failed": [], "calls": [["PATCH", "/api/orders/update-status/73", {"status": "1"}]]}
+{"batch": ["requisition_convert", "order_submit"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["requisition_convert", "order_submit"], "decisions": ["approve", "approve"], "failed": [], "calls": [["POST", "/api/requisitions/84/convert", {"supplierId": 802, "deliveryDate": "2030-01-07", "taxRate": 0.13, "terms": null}], ["PATCH", "/api/orders/update-status/73", {"status": "1"}]]}
+{"batch": ["supplier_create"], "decisions": ["approve"], "failed": [], "calls": [["POST", "/api/suppliers/create", {"supplierCode": "G-88", "name": "新供方", "status": 1}]]}
+{"batch": ["supplier_create"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["supplier_create", "order_close"], "decisions": ["approve", "reject"], "failed": [], "calls": [["POST", "/api/suppliers/create", {"supplierCode": "G-88", "name": "新供方", "status": 1}]]}
+{"batch": ["supplier_create", "order_close"], "decisions": ["reject", "approve"], "failed": [], "calls": [["PATCH", "/api/orders/update-status/75", {"status": "4"}]]}
+{"batch": ["supplier_create", "order_close"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["supplier_create", "order_close"], "decisions": ["approve", "approve"], "failed": [], "calls": [["POST", "/api/suppliers/create", {"supplierCode": "G-88", "name": "新供方", "status": 1}], ["PATCH", "/api/orders/update-status/75", {"status": "4"}]]}
+{"batch": ["supplier_update_status"], "decisions": ["approve"], "failed": [], "calls": [["PATCH", "/api/suppliers/update-status/804", {"status": 0}]]}
+{"batch": ["supplier_update_status"], "decisions": ["reject"], "failed": [], "calls": []}
+{"batch": ["supplier_update_status", "order_cancel"], "decisions": ["approve", "reject"], "failed": [], "calls": [["PATCH", "/api/suppliers/update-status/804", {"status": 0}]]}
+{"batch": ["supplier_update_status", "order_cancel"], "decisions": ["reject", "approve"], "failed": [], "calls": [["POST", "/api/orders/76/cancel", {"reason": "合并需求"}]]}
+{"batch": ["supplier_update_status", "order_cancel"], "decisions": ["reject", "reject"], "failed": [], "calls": []}
+{"batch": ["supplier_update_status", "order_cancel"], "decisions": ["approve", "approve"], "failed": [], "calls": [["PATCH", "/api/suppliers/update-status/804", {"status": 0}], ["POST", "/api/orders/76/cancel", {"reason": "合并需求"}]]}

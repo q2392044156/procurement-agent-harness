@@ -121,7 +121,7 @@ requisition_create / requisition_submit / requisition_cancel / requisition_conve
 - bge-m3 + Qdrant dense/BM25 混合检索 + 精排；
 - 检索前按用户可见文档过滤，回答带《文档标题》第 N 页引用；
 - 本轮知识库检索为空时拒答，出现未命中页码的引用时拦截正文。
-- 100 问评测：Top5 **100%**、无关问题拒答 **100%**、Top1 **90%**。
+- [扩展评测及逐题结果](evals/EVALUATION_V2.md)覆盖 205 个检索条件、30 道业务挑战题和 52 个工具。检索、工具契约和真实模型任务分别统计，保留失败项。
 
 ### 记忆与技能
 

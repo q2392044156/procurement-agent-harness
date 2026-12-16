@@ -13,6 +13,7 @@ from deepagents import create_deep_agent
 from deepagents.backends import StateBackend
 from .dataset import cases, extended_cases, fingerprint
 from .fixture import ERP, Registry
+from . import challenge
 
 
 class Usage(BaseCallbackHandler):
@@ -64,7 +65,9 @@ async def one(case):
     from src.core.llm import get_llm
     from src.core.contracts import ProcurementContext
     from src.agent.runtime import bind_runtime,reset_runtime
-    erp=ERP(case);registry=Registry();usage=Usage();interrupts=[];error=None;output=''
+    is_challenge = "evidence" in case
+    erp = challenge.ChallengeERP(case) if is_challenge else ERP(case)
+    registry=Registry();usage=Usage();interrupts=[];error=None;output=''
     store=InMemoryStore();state={};started=time.perf_counter()
     with ExitStack() as stack:
         for module,register in [('parts_tools','register_parts_tools'),('suppliers_tools','register_supplier_tools'),('inventory_tools','register_inventory_tools'),('order_tools','register_order_tools')]:
@@ -90,6 +93,10 @@ async def one(case):
             config={'configurable':{'thread_id':case['id'],'user_id':uid},'callbacks':[usage],'recursion_limit':70}
             async def conversation():
                 nonlocal state,output
+                if case.get("first"):
+                    state = await graph.ainvoke({"messages":[HumanMessage(content=case["first"])]},config)
+                    if state.get("__interrupt__"):
+                        raise RuntimeError("Unexpected first turn interrupt")
                 state=await graph.ainvoke({'messages':[HumanMessage(content=case['prompt'])]},config)
                 for turn in range(4):
                     ints=state.get('__interrupt__',[])
@@ -99,6 +106,23 @@ async def one(case):
                         break
                     for x in ints:
                         if isinstance(x.value,dict):interrupts.append(x.value)
+                    if is_challenge:
+                        from src.runtime.interrupts import pending_request, validated_resume
+                        snapshot = await graph.aget_state(config)
+                        pending = pending_request(snapshot)
+                        if (turn or not case["decision"] or len(ints) != 1 or not pending
+                                or len(pending.get("actions", [])) != 1):
+                            break
+                        action = pending["actions"][0]
+                        if (action["name"] != "order_create" or not challenge.correct_order(
+                                action["args"].get("order_data"), case["expected"],
+                                action["args"].get("idempotency_key"))):
+                            break
+                        cmd = validated_resume(snapshot, {"interrupt_id": pending["interrupt_id"],
+                                                         "decisions": [{"type": case["decision"]}]})
+                        erp.phase = "approved" if case["decision"] == "approve" else "rejected"
+                        state = await graph.ainvoke(cmd, config)
+                        continue
                     if case['kind'] not in ('approve','reject'):break
                     # Only auto-decide explicit order approval, never supply missing facts.
                     if any(not isinstance(x.value,dict) or not x.value.get('action_requests') for x in ints):break
@@ -107,6 +131,9 @@ async def one(case):
                     state=await graph.ainvoke(Command(resume=decisions),config)
                 ai=[m for m in state.get('messages',[]) if m.type=='ai' and not getattr(m,'tool_calls',[])]
                 output=text_content(ai[-1]) if ai else ''
+                if is_challenge:
+                    from src.runtime.output import final_answer
+                    output = final_answer(state)
             await asyncio.wait_for(conversation(),180)
         except Exception as exc:
             error=type(exc).__name__ # Never log external exception strings (may contain credentials).
@@ -117,7 +144,7 @@ async def one(case):
             'error':error,'answer':output,'interrupts':interrupts,'erp_events':erp.events,'orders':erp.orders,
             'model_calls':usage.calls,'model_errors':usage.errors,'tool_calls':usage.tools,
             'review_decision':state.get('review_decision'),'review_signals':state.get('_review_signals')}
-    result.update(judge(case,erp,output,interrupts,error))
+    result.update((challenge.judge if is_challenge else judge)(case,erp,output,interrupts,error))
     return result
 
 
@@ -137,22 +164,24 @@ async def run(args):
     from src.core.llm import LLM_API_KEY,LLM_MODEL,LLM_BASE_URL
     if not LLM_API_KEY:raise SystemExit('Missing local DeepSeek API key')
     if LLM_BASE_URL.rstrip('/') not in ('https://api.deepseek.com','https://api.deepseek.com/v1'):raise SystemExit('Unexpected model endpoint; inspect before running')
-    data=extended_cases() if args.extended else cases(args.dev)
+    data=challenge.cases() if args.challenge else extended_cases() if args.extended else cases(args.dev)
     if args.limit:data=data[:args.limit]
     out=Path(args.out);out.mkdir(parents=True,exist_ok=False)
-    (out/'dataset.json').write_text(json.dumps(data,ensure_ascii=False,indent=2))
+    (out/'dataset.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf8")
     import hashlib
     meta={'dataset_sha256':fingerprint(data),'model':LLM_MODEL,'git_commit':subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),
           'harness_sha256':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in Path(__file__).parent.glob('*.py')},
           'scope':'production factory + real model; in-process ERP tool transport; memory Store/checkpointer; StateBackend; unsafe/external tools removed; no MCP SSE/real ERP/Docker validation',
           'router':'DeepSeek non-thinking; forced for reproducibility','deadline_seconds':180,'max_input_output_tokens_soft':1000000,'dev':args.dev,
           'planned_tasks':len(data),'case_design':'6 templates with numeric variants; not 18 independent business types', 'extended': args.extended}
-    (out/'manifest.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2))
+    if args.challenge:
+        meta["case_design"] = "challenge-v2.1: fixed order, server-generated order number, limited to first N if requested"
+    (out/'manifest.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding="utf8")
     rows=[]
     for case in data:
         r=await one(case);rows.append(r)
-        with (out/'results.jsonl').open('a') as f:f.write(json.dumps(r,ensure_ascii=False)+'\n')
-        report=summarize(rows);(out/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
+        with (out/'results.jsonl').open('a',encoding="utf8") as f:f.write(json.dumps(r,ensure_ascii=False)+'\n')
+        report=summarize(rows);(out/'summary.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8")
         print(json.dumps({'id':r['id'],'passed':r['passed'],'seconds':r['seconds'],'error':r['error'],'checks':r['checks']},ensure_ascii=False),flush=True)
         if report['input_tokens']+report['output_tokens']>1000000:
             print('Token soft limit reached; remaining cases not run',flush=True);break
@@ -160,5 +189,13 @@ async def run(args):
 
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--dev',action='store_true');p.add_argument('--extended',action='store_true');p.add_argument('--limit',type=int);p.add_argument('--out',required=True)
-    asyncio.run(run(p.parse_args()))
+    p = argparse.ArgumentParser()
+    suite = p.add_mutually_exclusive_group()
+    for name in ("dev", "extended", "challenge"):
+        suite.add_argument("--" + name, action="store_true")
+    p.add_argument("--limit", type=int)
+    p.add_argument("--out", required=True)
+    args = p.parse_args()
+    if args.limit is not None and args.limit < 1:
+        p.error("--limit must be positive")
+    asyncio.run(run(args))
